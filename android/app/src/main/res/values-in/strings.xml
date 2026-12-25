@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">Sisa Bulan Ini</string>
+    <string name="widget_remaining_desc">Ringkasan sisa bulanan dan progres pembayaran</string>
+    <string name="widget_next_up_label">Langganan Berikutnya</string>
+    <string name="widget_next_up_desc">Perpanjangan terdekat dengan hitungan mundur</string>
+    <string name="widget_upcoming_label">Segera Jatuh Tempo</string>
+    <string name="widget_upcoming_desc">Daftar perpanjangan mendatang dan total sisa</string>
+    <string name="widget_insights_label">Ringkasan Cepat</string>
+    <string name="widget_insights_desc">Biaya bulanan asli dan progres cicilan</string>
+    <string name="widget_dashboard_label">Dasbor Lengkap</string>
+    <string name="widget_dashboard_desc">Ringkasan sisa, daftar mendatang, dan tombol tambah cepat</string>
+    <string name="widget_empty_upcoming">Tidak ada langganan mendatang</string>
+</resources>

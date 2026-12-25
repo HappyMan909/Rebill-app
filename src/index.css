@@ -1,0 +1,170 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  html[data-accent="classic"] {
+    --accent-pill-bg: #C6ECC2;
+    --accent-pill-fg: #132B12;
+    --accent-pill-dark-bg: #1A311E;
+    --accent-pill-dark-fg: #C6ECC2;
+  }
+
+  html[data-accent="ocean"] {
+    --accent-pill-bg: #CBE3FF;
+    --accent-pill-fg: #102845;
+    --accent-pill-dark-bg: #162B45;
+    --accent-pill-dark-fg: #CBE3FF;
+  }
+
+  html[data-accent="sage"] {
+    --accent-pill-bg: #D5E8D4;
+    --accent-pill-fg: #1D3520;
+    --accent-pill-dark-bg: #203324;
+    --accent-pill-dark-fg: #CDE3CC;
+  }
+
+  html[data-accent="terracotta"] {
+    --accent-pill-bg: #FCD7C2;
+    --accent-pill-fg: #3D1C0B;
+    --accent-pill-dark-bg: #3C2217;
+    --accent-pill-dark-fg: #FCD7C2;
+  }
+
+  html[data-accent="mono"] {
+    --accent-pill-bg: #141413;
+    --accent-pill-fg: #FFFFFF;
+    --accent-pill-dark-bg: #F5F5F2;
+    --accent-pill-dark-fg: #141413;
+  }
+
+  html {
+    background-color: #F7F7F5;
+    color: #181817;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+
+  html.dark {
+    background-color: #111110;
+    color: #F5F5F2;
+    color-scheme: dark;
+  }
+
+  html[lang="ar"] body {
+    font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", sans-serif;
+  }
+
+  html:not([lang="ar"]) body {
+    font-family: "Plus Jakarta Sans", "Instrument Sans", system-ui, sans-serif;
+  }
+
+  /* Avoid negative letter-spacing breaking Arabic glyph connections */
+  html[dir="rtl"] .font-display,
+  html[dir="rtl"] .font-headline,
+  html[dir="rtl"] .font-title,
+  html[dir="rtl"] .font-body,
+  html[dir="rtl"] .font-label {
+    letter-spacing: 0 !important;
+  }
+}
+
+.accent-pill {
+  background-color: var(--accent-pill-bg);
+  color: var(--accent-pill-fg);
+}
+
+html.dark .accent-pill {
+  background-color: var(--accent-pill-dark-bg);
+  color: var(--accent-pill-dark-fg);
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.material-icon-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.font-num {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-sheet-enter {
+  animation: sheetSlideUp 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+.animate-backdrop-enter {
+  animation: backdropFadeIn 180ms ease-out forwards;
+}
+
+.animate-popover-enter {
+  animation: popoverEnter 200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+/* Safe-area spacing for Android & iOS standalone / WebView mode */
+.pt-safe-top {
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(6.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe-nav {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}

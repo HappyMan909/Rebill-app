@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">今月の残り</string>
+    <string name="widget_remaining_desc">今月の残り金額と支払い進捗</string>
+    <string name="widget_next_up_label">次回の更新</string>
+    <string name="widget_next_up_desc">直近の更新予定とカウントダウン</string>
+    <string name="widget_upcoming_label">まもなく更新</string>
+    <string name="widget_upcoming_desc">今後の更新予定と残り合計</string>
+    <string name="widget_insights_label">クイック分析</string>
+    <string name="widget_insights_desc">実質月額コストと分割払いの進捗</string>
+    <string name="widget_dashboard_label">オールインワン</string>
+    <string name="widget_dashboard_desc">残り金額・今後の更新・クイック追加ボタン</string>
+    <string name="widget_empty_upcoming">今後の予定はありません</string>
+</resources>

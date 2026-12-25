@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">Bu Ay Kalan</string>
+    <string name="widget_remaining_desc">Aylık kalan tutar ve ödeme ilerlemesi</string>
+    <string name="widget_next_up_label">Sıradaki Abonelik</string>
+    <string name="widget_next_up_desc">En yakın yenileme ve geri sayım</string>
+    <string name="widget_upcoming_label">Yaklaşanlar</string>
+    <string name="widget_upcoming_desc">Yaklaşan yenilemeler ve kalan toplam</string>
+    <string name="widget_insights_label">Hızlı Analiz</string>
+    <string name="widget_insights_desc">Gerçek aylık maliyet ve taksit ilerlemesi</string>
+    <string name="widget_dashboard_label">Genel Pano</string>
+    <string name="widget_dashboard_desc">Kalan özet, yaklaşanlar ve hızlı ekleme düğmesi</string>
+    <string name="widget_empty_upcoming">Yaklaşan abonelik yok</string>
+</resources>

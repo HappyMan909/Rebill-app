@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">本月待付</string>
+    <string name="widget_remaining_desc">本月剩余待付金额与付款进度</string>
+    <string name="widget_next_up_label">下一笔续费</string>
+    <string name="widget_next_up_desc">最近一笔即将续费的订阅与倒计时</string>
+    <string name="widget_upcoming_label">即将到期</string>
+    <string name="widget_upcoming_desc">接下来 3 到 4 笔即将到期的订阅</string>
+    <string name="widget_insights_label">快速概览</string>
+    <string name="widget_insights_desc">实际月均支出与分期付款进度</string>
+    <string name="widget_dashboard_label">综合面板</string>
+    <string name="widget_dashboard_desc">本月待付、近期续费与快捷添加按钮</string>
+    <string name="widget_empty_upcoming">暂无即将到期的订阅</string>
+</resources>

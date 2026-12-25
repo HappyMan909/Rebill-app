@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">इस महीने शेष</string>
+    <string name="widget_remaining_desc">मासिक शेष राशि और भुगतान प्रगति</string>
+    <string name="widget_next_up_label">अगला सब्सक्रिप्शन</string>
+    <string name="widget_next_up_desc">सबसे नज़दीकी आगामी नवीनीकरण</string>
+    <string name="widget_upcoming_label">जल्द आ रहे हैं</string>
+    <string name="widget_upcoming_desc">अगले 3 से 4 नवीनीकरण और शेष राशि</string>
+    <string name="widget_insights_label">त्वरित विश्लेषण</string>
+    <string name="widget_insights_desc">वास्तविक मासिक लागत और किस्त प्रगति</string>
+    <string name="widget_dashboard_label">संपूर्ण डैशबोर्ड</string>
+    <string name="widget_dashboard_desc">शेष सारांश, आगामी नवीनीकरण और त्वरित जोड़ें बटन</string>
+    <string name="widget_empty_upcoming">कोई आगामी सब्सक्रिप्शन नहीं</string>
+</resources>

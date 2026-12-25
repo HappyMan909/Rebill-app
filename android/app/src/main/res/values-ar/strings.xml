@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">المتبقي هذا الشهر</string>
+    <string name="widget_remaining_desc">ملخص مدمج للمبلغ المتبقي هذا الشهر وتقدم السداد</string>
+    <string name="widget_next_up_label">الاشتراك القادم</string>
+    <string name="widget_next_up_desc">أقرب اشتراك أو فاتورة قادمة مع العد التنازلي</string>
+    <string name="widget_upcoming_label">القادمة قريباً</string>
+    <string name="widget_upcoming_desc">أقرب 3 إلى 4 تجديدات قادمة مع إجمالي المتبقي</string>
+    <string name="widget_insights_label">التحليل السريع</string>
+    <string name="widget_insights_desc">التكلفة الشهرية الفعلية مع تقدم المدفوعات والأقساط</string>
+    <string name="widget_dashboard_label">اللوحة الشاملة</string>
+    <string name="widget_dashboard_desc">ملخص المتبقي والتجديدات القادمة مع زر إضافة سريع</string>
+    <string name="widget_empty_upcoming">لا توجد اشتراكات قادمة</string>
+</resources>

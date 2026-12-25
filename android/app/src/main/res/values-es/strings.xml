@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">Restante este mes</string>
+    <string name="widget_remaining_desc">Saldo pendiente mensual y progreso de pagos</string>
+    <string name="widget_next_up_label">Próxima suscripción</string>
+    <string name="widget_next_up_desc">Tu próxima renovación con cuenta regresiva</string>
+    <string name="widget_upcoming_label">Próximamente</string>
+    <string name="widget_upcoming_desc">Próximas renovaciones y total pendiente</string>
+    <string name="widget_insights_label">Resumen rápido</string>
+    <string name="widget_insights_desc">Costo mensual real y progreso de cuotas</string>
+    <string name="widget_dashboard_label">Panel completo</string>
+    <string name="widget_dashboard_desc">Resumen mensual, próximas renovaciones y botón añadir</string>
+    <string name="widget_empty_upcoming">Sin suscripciones próximas</string>
+</resources>

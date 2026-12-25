@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Rebill</string>
+    <string name="title_activity_main">Rebill</string>
+    <string name="package_name">com.rema.subscriptions</string>
+    <string name="custom_url_scheme">com.rema.subscriptions</string>
+
+    <!-- Home Screen Widget Labels & Descriptions -->
+    <string name="widget_remaining_label">Remaining This Month</string>
+    <string name="widget_remaining_desc">Compact monthly remaining balance and payment progress</string>
+    <string name="widget_next_up_label">Next Up Subscription</string>
+    <string name="widget_next_up_desc">Spotlight card for your nearest upcoming renewal</string>
+    <string name="widget_upcoming_label">Upcoming Renewals</string>
+    <string name="widget_upcoming_desc">Next 3 to 4 upcoming subscriptions and remaining total</string>
+    <string name="widget_insights_label">Quick Insights</string>
+    <string name="widget_insights_desc">True monthly cost alongside installments progress</string>
+    <string name="widget_dashboard_label">All-in-One Dashboard</string>
+    <string name="widget_dashboard_desc">Remaining summary, next renewals, and quick add button</string>
+    <string name="widget_empty_upcoming">No upcoming subscriptions</string>
+</resources>

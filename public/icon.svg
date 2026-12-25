@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="120" fill="#141413"/>
+  <rect x="96" y="136" width="320" height="276" rx="48" fill="#FFFFFF"/>
+  <!-- Spiral rings -->
+  <rect x="148" y="102" width="24" height="58" rx="12" fill="#C6ECC2"/>
+  <rect x="212" y="102" width="24" height="58" rx="12" fill="#CBE3FF"/>
+  <rect x="276" y="102" width="24" height="58" rx="12" fill="#FFF0A8"/>
+  <rect x="340" y="102" width="24" height="58" rx="12" fill="#FCD7C2"/>
+  <!-- Mini bento blocks inside calendar -->
+  <rect x="136" y="204" width="108" height="72" rx="20" fill="#C6ECC2"/>
+  <rect x="268" y="204" width="108" height="72" rx="20" fill="#3E5CE8"/>
+  <rect x="136" y="296" width="240" height="72" rx="20" fill="#F2F2EF"/>
+  <circle cx="176" cy="332" r="18" fill="#141413"/>
+  <rect x="214" y="320" width="128" height="24" rx="12" fill="#141413"/>
+</svg>

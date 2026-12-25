@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">Diesen Monat offen</string>
+    <string name="widget_remaining_desc">Verbleibender Monatsbetrag und Zahlungsfortschritt</string>
+    <string name="widget_next_up_label">Nächstes Abo</string>
+    <string name="widget_next_up_desc">Nächste anstehende Verlängerung mit Countdown</string>
+    <string name="widget_upcoming_label">Bald fällig</string>
+    <string name="widget_upcoming_desc">Die nächsten Verlängerungen und offener Gesamtbetrag</string>
+    <string name="widget_insights_label">Schnellanalyse</string>
+    <string name="widget_insights_desc">Echte Monatskosten und Ratenfortschritt</string>
+    <string name="widget_dashboard_label">Komplettübersicht</string>
+    <string name="widget_dashboard_desc">Monatsübersicht, nächste Abbuchungen und Schnell-Plus</string>
+    <string name="widget_empty_upcoming">Keine anstehenden Abos</string>
+</resources>

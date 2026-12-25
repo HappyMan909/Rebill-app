@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_remaining_label">Restant ce mois-ci</string>
+    <string name="widget_remaining_desc">Solde mensuel restant et progression des paiements</string>
+    <string name="widget_next_up_label">Prochain abonnement</string>
+    <string name="widget_next_up_desc">Votre prochain renouvellement avec compte à rebours</string>
+    <string name="widget_upcoming_label">À venir bientôt</string>
+    <string name="widget_upcoming_desc">Prochains renouvellements et total restant</string>
+    <string name="widget_insights_label">Aperçu rapide</string>
+    <string name="widget_insights_desc">Coût mensuel réel et suivi des mensualités</string>
+    <string name="widget_dashboard_label">Tableau de bord</string>
+    <string name="widget_dashboard_desc">Résumé mensuel, renouvellements et bouton d’ajout rapide</string>
+    <string name="widget_empty_upcoming">Aucun abonnement à venir</string>
+</resources>
