@@ -129,7 +129,10 @@ export function formatFullDate(isoDateStr: string, lang: Language): string {
 export function getCycleLabel(cycle: BillingCycle, lang: Language): string {
   const t = getTranslations(lang);
   if (cycle === 'monthly') return t.cycleMonthly;
+  if (cycle === 'quarterly') return t.cycleQuarterly;
+  if (cycle === 'semi_annual') return t.cycleSemiAnnual;
   if (cycle === 'yearly') return t.cycleYearly;
+  if (cycle === 'prepaid') return t.cyclePrepaid;
   return t.cycleDebt;
 }
 

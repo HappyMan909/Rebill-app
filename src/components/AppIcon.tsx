@@ -1,8 +1,11 @@
 import React from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowDownAZ,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ArrowUpDown,
   AudioLines,
   Banknote,
@@ -103,6 +106,9 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   expand_more: ChevronDown,
   arrow_back: ArrowLeft,
   arrow_forward: ArrowRight,
+  arrow_downward: ArrowDown,
+  arrow_upward: ArrowUp,
+  sort_by_alpha: ArrowDownAZ,
   check: Check,
   check_circle: CheckCircle2,
   verified: ShieldCheck,

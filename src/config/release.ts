@@ -6,7 +6,7 @@
  * - Update `GITHUB_OWNER` and `GITHUB_REPO` to your real public GitHub repository
  *   before publishing so the in-app update checker points to your releases.
  */
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.2';
 export const GITHUB_OWNER = 'HappyMan909';
 export const GITHUB_REPO = 'Rebill-app';
 

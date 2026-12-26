@@ -265,7 +265,8 @@ export function buildWidgetSnapshot(
     'all',
     settings.currency,
     settings.usdToSarRate,
-    settings.customRates
+    settings.customRates,
+    now
   );
   const hero = calculateHeroMetrics(
     occurrences,
@@ -280,10 +281,11 @@ export function buildWidgetSnapshot(
     settings.currency,
     settings.usdToSarRate,
     categories,
-    settings.customRates
+    settings.customRates,
+    now
   );
 
-  // Upcoming unpaid renewals (up to 4)
+  // Upcoming unpaid recurring/installment bills (up to 4, excluding already-paid prepaid & expired items)
   const upcomingEntries = getUpcomingEntries(
     items,
     paidRecords,
@@ -294,7 +296,9 @@ export function buildWidgetSnapshot(
     true,
     settings.currency,
     settings.usdToSarRate,
-    settings.customRates
+    settings.customRates,
+    undefined,
+    now
   ).slice(0, 4);
 
   const maskOrMoney = (amount: number): string => {

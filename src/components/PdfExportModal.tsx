@@ -9,6 +9,7 @@ import type {
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import { formatFullDate, getTranslations } from '../utils/i18n';
 import { generateAndSharePdfReport, resolveReportRange } from '../utils/pdfReport';
+import { useScrollLock } from '../utils/useScrollLock';
 import { AppIcon } from './AppIcon';
 
 interface PdfExportModalProps {
@@ -45,6 +46,8 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
   );
   const [exporting, setExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useScrollLock(isOpen);
 
   const rangePreview = useMemo(() => {
     const { start, end } = resolveReportRange({ period, customStart, customEnd });
@@ -84,14 +87,14 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
       >
         <div
           className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-2 sm:hidden"

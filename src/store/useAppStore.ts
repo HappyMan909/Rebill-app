@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import {
@@ -11,13 +11,16 @@ import type {
   AccentPreset,
   AppSettings,
   AppState,
+  BillingCycle,
   Category,
   ExternalNotificationChannelType,
   Language,
+  PaidRecords,
   SoundId,
   SoundSettings,
   StartTabId,
   SubscriptionItem,
+  SubscriptionStatus,
   ThemeMode,
   WidgetSettings,
 } from '../types';
@@ -28,11 +31,23 @@ import {
   migrateSoundSettings,
   resolvePaidSoundEvent,
 } from '../utils/audioManager';
-import { getPaidKey } from '../utils/calculations';
+import {
+  addMonthsClamped,
+  getEffectiveEndDate,
+  getPaidKey,
+  getTodayIso,
+  isInstallmentCycle,
+  isPrepaidCycle,
+  isValidIsoDate,
+  parseIsoDate,
+  round2,
+  toIsoDate,
+} from '../utils/calculations';
 import { isRtlLanguage, LANGUAGES } from '../utils/i18n';
 import {
   applyExplicitChannelSoundChange,
   cancelAllScheduledNotifications,
+  sendInstallmentCompletedNotification,
   syncAllNotifications,
 } from '../utils/notifications';
 import {
@@ -116,13 +131,138 @@ function migrateCategories(rawCats?: Category[]): Category[] {
   });
 }
 
-function migrateItems(rawItems: SubscriptionItem[]): SubscriptionItem[] {
+function normalizeCycle(rawCycle: unknown): BillingCycle {
+  if (rawCycle === 'debt' || rawCycle === 'installment') return 'installment';
+  if (
+    rawCycle === 'monthly' ||
+    rawCycle === 'quarterly' ||
+    rawCycle === 'semi_annual' ||
+    rawCycle === 'yearly' ||
+    rawCycle === 'prepaid'
+  ) {
+    return rawCycle;
+  }
+  return 'monthly';
+}
+
+function findEarliestPaidMonthIso(
+  itemId: string,
+  anchorDay: number,
+  paidRecords?: PaidRecords
+): string | null {
+  if (!paidRecords) return null;
+  const prefix = `${itemId}::`;
+  let earliestYm: string | null = null;
+  for (const [k, val] of Object.entries(paidRecords)) {
+    if (!val || !k.startsWith(prefix)) continue;
+    const ym = k.slice(prefix.length);
+    if (/^\d{4}-\d{2}$/.test(ym)) {
+      if (!earliestYm || ym < earliestYm) earliestYm = ym;
+    }
+  }
+  if (!earliestYm) return null;
+  const [y, m] = earliestYm.split('-').map(Number);
+  const maxDay = new Date(y, m, 0).getDate();
+  return toIsoDate(y, m - 1, Math.min(anchorDay, maxDay));
+}
+
+function migrateItems(
+  rawItems: SubscriptionItem[],
+  paidRecords?: PaidRecords,
+  now: Date = new Date()
+): SubscriptionItem[] {
+  const todayIso = getTodayIso(now);
+
   return rawItems
     .filter((it): it is SubscriptionItem => Boolean(it && typeof it === 'object' && it.id))
-    .map((it) => ({
-      ...it,
-      status: it.status === 'paused' ? 'paused' : 'active',
-    }));
+    .map((it) => {
+      const cycle = normalizeCycle((it as { cycle?: unknown }).cycle);
+      const validRenewal = isValidIsoDate(it.renewalDate) ? it.renewalDate : undefined;
+      const createdDate =
+        typeof it.createdAt === 'string' && isValidIsoDate(it.createdAt.slice(0, 10))
+          ? it.createdAt.slice(0, 10)
+          : undefined;
+      const renewalDate = validRenewal || createdDate || todayIso;
+      const anchor = parseIsoDate(renewalDate);
+
+      let startDate = isValidIsoDate(it.startDate) ? it.startDate : '';
+      if (!startDate) {
+        // Additive non-destructive default for legacy items missing startDate:
+        // Anchor to current billing cycle / createdAt / earliest paid record so
+        // existing items stay visible in their real months without creating ancient ghosts.
+        const earliestPaid = findEarliestPaidMonthIso(it.id, anchor.day, paidRecords);
+
+        if (isInstallmentCycle(cycle)) {
+          const renewalMonthPaid = Boolean(
+            paidRecords?.[getPaidKey(it.id, anchor.year, anchor.month0)]
+          );
+          const paidInst = Math.max(0, it.paidInstallments ?? 0);
+          const priorPaidMonths = renewalMonthPaid ? Math.max(0, paidInst - 1) : paidInst;
+          const inferredStart =
+            priorPaidMonths > 0
+              ? addMonthsClamped(renewalDate, -priorPaidMonths)
+              : createdDate && createdDate < renewalDate
+              ? createdDate
+              : renewalDate;
+          startDate =
+            earliestPaid && earliestPaid < inferredStart ? earliestPaid : inferredStart;
+        } else {
+          const candidates = [renewalDate, createdDate, earliestPaid].filter(
+            (d): d is string => Boolean(d)
+          );
+          candidates.sort();
+          startDate = candidates[0] || todayIso;
+        }
+      }
+
+      let endDate = isValidIsoDate(it.endDate) ? it.endDate : undefined;
+      if (isPrepaidCycle(cycle) && !endDate) {
+        const months =
+          it.prepaidDurationMonths && it.prepaidDurationMonths > 0
+            ? it.prepaidDurationMonths
+            : 1;
+        endDate = validRenewal && validRenewal >= startDate
+          ? validRenewal
+          : addMonthsClamped(startDate, months);
+      } else if (
+        isInstallmentCycle(cycle) &&
+        !endDate &&
+        it.totalInstallments &&
+        it.totalInstallments > 0
+      ) {
+        endDate = addMonthsClamped(startDate, it.totalInstallments - 1);
+      }
+
+      let status: SubscriptionStatus =
+        it.status === 'paused' ||
+        it.status === 'completed' ||
+        it.status === 'expired'
+          ? it.status
+          : 'active';
+
+      if (status !== 'paused') {
+        if (isPrepaidCycle(cycle) && endDate && todayIso > endDate) {
+          status = 'expired';
+        } else if (
+          isInstallmentCycle(cycle) &&
+          typeof it.totalInstallments === 'number' &&
+          it.totalInstallments > 0 &&
+          typeof it.paidInstallments === 'number' &&
+          it.paidInstallments >= it.totalInstallments
+        ) {
+          status = 'completed';
+        }
+      }
+
+      return {
+        ...it,
+        cycle,
+        startDate,
+        endDate,
+        renewalDate: isPrepaidCycle(cycle) && endDate ? endDate : renewalDate,
+        status,
+      };
+    });
 }
 
 function loadInitialState(): AppState {
@@ -149,14 +289,16 @@ function loadInitialState(): AppState {
               ? Math.max(CLEAN_START_VERSION, parsed.version)
               : CLEAN_START_VERSION;
 
+          const nextPaidRecords = hasPaidObject ? { ...parsed.paidRecords! } : {};
+
           return {
             version: nextVersion,
             schemaTag: CLEAN_START_SCHEMA_TAG,
-            items: hasItemsArray ? migrateItems(parsed.items!) : [],
+            items: hasItemsArray ? migrateItems(parsed.items!, nextPaidRecords) : [],
             categories: hasCategoriesArray
               ? migrateCategories(parsed.categories)
               : DEFAULT_CATEGORIES.map((c) => ({ ...c })),
-            paidRecords: hasPaidObject ? { ...parsed.paidRecords! } : {},
+            paidRecords: nextPaidRecords,
             settings: migrateSettings(parsed.settings),
           };
         }
@@ -208,14 +350,31 @@ export function useAppStore() {
   }, [state.settings.accentPreset]);
 
   // Sync Dark Mode class, PWA theme-color, native Android StatusBar & system-theme widget refresh
-  useEffect(() => {
+  useLayoutEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
+    let rafId = 0;
+    let widgetTimerId = 0;
 
     const applyTheme = () => {
       const shouldBeDark =
         state.settings.theme === 'dark' ||
         (state.settings.theme === 'system' && media.matches);
-      document.documentElement.classList.toggle('dark', shouldBeDark);
+      const html = document.documentElement;
+      const isChanging = html.classList.contains('dark') !== shouldBeDark;
+
+      if (isChanging) {
+        html.classList.add('theme-switching');
+      }
+      html.classList.toggle('dark', shouldBeDark);
+      if (isChanging) {
+        // Force synchronous style flush so all surfaces switch in a single atomic frame
+        void html.offsetHeight;
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          html.classList.remove('theme-switching');
+        });
+      }
+
       const barColor = shouldBeDark ? '#111110' : '#F7F7F5';
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
@@ -233,13 +392,21 @@ export function useAppStore() {
           style: shouldBeDark ? Style.Dark : Style.Light,
         }).catch(() => {});
       }
-      // Refresh widgets if system appearance flips while following app/system theme
-      syncNativeWidgets(stateRef.current).catch(() => {});
+      // Defer widget refresh slightly so native bridge never contends with theme repaint
+      window.clearTimeout(widgetTimerId);
+      widgetTimerId = window.setTimeout(() => {
+        syncNativeWidgets(stateRef.current).catch(() => {});
+      }, 120);
     };
 
     applyTheme();
     media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
+    return () => {
+      media.removeEventListener('change', applyTheme);
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(widgetTimerId);
+      document.documentElement.classList.remove('theme-switching');
+    };
   }, [state.settings.theme]);
 
   // Sync native Android notifications whenever data or notification settings change
@@ -277,6 +444,9 @@ export function useAppStore() {
     state.settings.widgets,
   ]);
 
+  const [completedInstallmentName, setCompletedInstallmentName] = useState<string | null>(null);
+  const dismissCompletedInstallment = useCallback(() => setCompletedInstallmentName(null), []);
+
   const addItem = useCallback(
     (item: Omit<SubscriptionItem, 'id' | 'createdAt'>): SubscriptionItem | null => {
       const cleanedName = item.name?.trim();
@@ -284,10 +454,54 @@ export function useAppStore() {
         return null;
       }
 
+      const todayIso = getTodayIso();
+      const startDate = isValidIsoDate(item.startDate)
+        ? item.startDate
+        : isValidIsoDate(item.renewalDate)
+        ? item.renewalDate
+        : todayIso;
+
+      let endDate = isValidIsoDate(item.endDate) ? item.endDate : undefined;
+      if (isPrepaidCycle(item.cycle) && !endDate) {
+        const months =
+          item.prepaidDurationMonths && item.prepaidDurationMonths > 0
+            ? item.prepaidDurationMonths
+            : 1;
+        endDate = addMonthsClamped(startDate, months);
+      } else if (
+        isInstallmentCycle(item.cycle) &&
+        item.totalInstallments &&
+        item.totalInstallments > 0
+      ) {
+        endDate = addMonthsClamped(startDate, item.totalInstallments - 1);
+      }
+
+      let status: SubscriptionStatus = item.status || 'active';
+      if (status !== 'paused') {
+        if (isPrepaidCycle(item.cycle) && endDate && todayIso > endDate) {
+          status = 'expired';
+        } else if (
+          isInstallmentCycle(item.cycle) &&
+          item.totalInstallments &&
+          item.totalInstallments > 0 &&
+          (item.paidInstallments ?? 0) >= item.totalInstallments
+        ) {
+          status = 'completed';
+        }
+      }
+
       const newItem: SubscriptionItem = {
-        status: 'active',
         ...item,
         name: cleanedName,
+        startDate,
+        endDate,
+        renewalDate:
+          isPrepaidCycle(item.cycle) && endDate
+            ? endDate
+            : isValidIsoDate(item.renewalDate)
+            ? item.renewalDate
+            : startDate,
+        status,
         id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: new Date().toISOString(),
       };
@@ -313,9 +527,61 @@ export function useAppStore() {
 
   const updateItem = useCallback((id: string, updates: Partial<SubscriptionItem>) => {
     // Editing an existing item NEVER triggers audio
+    const todayIso = getTodayIso();
     setState((prev) => ({
       ...prev,
-      items: prev.items.map((it) => (it.id === id ? { ...it, ...updates } : it)),
+      items: prev.items.map((it) => {
+        if (it.id !== id) return it;
+        const merged: SubscriptionItem = { ...it, ...updates };
+        const startDate = isValidIsoDate(merged.startDate)
+          ? merged.startDate
+          : isValidIsoDate(merged.renewalDate)
+          ? merged.renewalDate
+          : todayIso;
+        let endDate = isValidIsoDate(merged.endDate) ? merged.endDate : undefined;
+
+        if (isPrepaidCycle(merged.cycle)) {
+          if (!endDate) {
+            const months =
+              merged.prepaidDurationMonths && merged.prepaidDurationMonths > 0
+                ? merged.prepaidDurationMonths
+                : 1;
+            endDate = addMonthsClamped(startDate, months);
+          }
+          merged.renewalDate = endDate;
+        } else if (
+          isInstallmentCycle(merged.cycle) &&
+          merged.totalInstallments &&
+          merged.totalInstallments > 0
+        ) {
+          endDate = addMonthsClamped(startDate, merged.totalInstallments - 1);
+        }
+
+        let nextStatus: SubscriptionStatus = merged.status || 'active';
+        if (nextStatus !== 'paused') {
+          if (isPrepaidCycle(merged.cycle) && endDate) {
+            nextStatus = todayIso > endDate ? 'expired' : 'active';
+          } else if (
+            isInstallmentCycle(merged.cycle) &&
+            merged.totalInstallments &&
+            merged.totalInstallments > 0
+          ) {
+            nextStatus =
+              (merged.paidInstallments ?? 0) >= merged.totalInstallments
+                ? 'completed'
+                : 'active';
+          } else if (nextStatus === 'expired' || nextStatus === 'completed') {
+            nextStatus = 'active';
+          }
+        }
+
+        return {
+          ...merged,
+          startDate,
+          endDate,
+          status: nextStatus,
+        };
+      }),
     }));
   }, []);
 
@@ -336,19 +602,33 @@ export function useAppStore() {
 
   const togglePause = useCallback((itemId: string) => {
     // Pausing/resuming NEVER triggers audio
+    const todayIso = getTodayIso();
     setState((prev) => ({
       ...prev,
-      items: prev.items.map((it) =>
-        it.id === itemId
-          ? { ...it, status: it.status === 'paused' ? 'active' : 'paused' }
-          : it
-      ),
+      items: prev.items.map((it) => {
+        if (it.id !== itemId) return it;
+        if (it.status === 'paused') {
+          const endIso = getEffectiveEndDate(it);
+          const resumedStatus: SubscriptionStatus =
+            isPrepaidCycle(it.cycle) && endIso && todayIso > endIso
+              ? 'expired'
+              : isInstallmentCycle(it.cycle) &&
+                it.totalInstallments &&
+                it.totalInstallments > 0 &&
+                (it.paidInstallments ?? 0) >= it.totalInstallments
+              ? 'completed'
+              : 'active';
+          return { ...it, status: resumedStatus };
+        }
+        return { ...it, status: 'paused' };
+      }),
     }));
   }, []);
 
   const togglePaid = useCallback((itemId: string, year: number, month0: number): boolean => {
     const prev = stateRef.current;
-    if (!prev.items.some((it) => it.id === itemId)) {
+    const targetItem = prev.items.find((it) => it.id === itemId);
+    if (!targetItem || isPrepaidCycle(targetItem.cycle)) {
       return false;
     }
 
@@ -362,28 +642,51 @@ export function useAppStore() {
       nextPaid[key] = true;
     }
 
+    let newlyCompletedItem: SubscriptionItem | null = null;
+
     const nextItems = prev.items.map((item) => {
-      if (item.id !== itemId || item.cycle !== 'debt') return item;
+      if (item.id !== itemId || !isInstallmentCycle(item.cycle)) return item;
       const delta = currentlyPaid ? -1 : 1;
+      const totalInst = item.totalInstallments ?? 0;
       const totalAmt =
         item.totalDebtAmount && item.totalDebtAmount > 0
           ? item.totalDebtAmount
-          : item.amount * (item.totalInstallments || 1);
-      const nextPaidAmt = Math.max(
-        0,
-        Math.min(totalAmt, (item.paidDebtAmount ?? 0) + delta * item.amount)
-      );
-      const totalInst = item.totalInstallments ?? 0;
+          : round2(item.amount * Math.max(1, totalInst || 1));
+
       const nextPaidInst =
         totalInst > 0
           ? Math.max(0, Math.min(totalInst, (item.paidInstallments ?? 0) + delta))
           : item.paidInstallments;
 
-      return {
+      const nextPaidAmt =
+        totalInst > 0 && typeof nextPaidInst === 'number'
+          ? nextPaidInst >= totalInst
+            ? totalAmt
+            : Math.max(0, Math.min(totalAmt, round2((item.paidDebtAmount ?? 0) + delta * item.amount)))
+          : Math.max(0, Math.min(totalAmt, round2((item.paidDebtAmount ?? 0) + delta * item.amount)));
+
+      const reachedCompletion =
+        !currentlyPaid && totalInst > 0 && typeof nextPaidInst === 'number' && nextPaidInst >= totalInst;
+
+      const nextStatus: SubscriptionStatus =
+        reachedCompletion
+          ? 'completed'
+          : currentlyPaid && item.status === 'completed' && totalInst > 0 && (nextPaidInst ?? 0) < totalInst
+          ? 'active'
+          : item.status || 'active';
+
+      const updated: SubscriptionItem = {
         ...item,
-        paidDebtAmount: Number(nextPaidAmt.toFixed(2)),
+        paidDebtAmount: round2(nextPaidAmt),
         paidInstallments: nextPaidInst,
+        status: nextStatus,
       };
+
+      if (reachedCompletion && item.status !== 'completed') {
+        newlyCompletedItem = updated;
+      }
+
+      return updated;
     });
 
     const nextState: AppState = {
@@ -399,6 +702,12 @@ export function useAppStore() {
 
     stateRef.current = nextState;
     setState(nextState);
+
+    if (newlyCompletedItem) {
+      const doneItem = newlyCompletedItem as SubscriptionItem;
+      setCompletedInstallmentName(doneItem.name);
+      sendInstallmentCompletedNotification(doneItem, prev.settings).catch(() => {});
+    }
 
     // Play ONLY when settling (unpaid -> paid); monthCompleted replaces itemSettled (never both)
     const soundEvent = resolvePaidSoundEvent({
@@ -630,12 +939,13 @@ export function useAppStore() {
     try {
       const parsed = JSON.parse(jsonStr) as Partial<AppState>;
       if (!parsed || !Array.isArray(parsed.items)) return false;
+      const nextPaid = parsed.paidRecords || {};
       setState((prev) => ({
         version: CLEAN_START_VERSION,
         schemaTag: CLEAN_START_SCHEMA_TAG,
-        items: migrateItems(parsed.items!),
+        items: migrateItems(parsed.items!, nextPaid),
         categories: migrateCategories(parsed.categories),
-        paidRecords: parsed.paidRecords || {},
+        paidRecords: nextPaid,
         settings: parsed.settings
           ? { ...migrateSettings(parsed.settings), onboardingCompleted: true }
           : prev.settings,
@@ -648,6 +958,8 @@ export function useAppStore() {
 
   return {
     state,
+    completedInstallmentName,
+    dismissCompletedInstallment,
     addItem,
     updateItem,
     deleteItem,

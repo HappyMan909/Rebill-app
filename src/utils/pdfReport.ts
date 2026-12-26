@@ -13,10 +13,14 @@ import type {
 } from '../types';
 import {
   calculateInsights,
+  getEffectiveEndDate,
+  getEffectiveStartDate,
   getItemDisplayAmount,
   getOccurrenceDayInMonth,
   isItemActive,
   isItemPaidInMonth,
+  isPrepaidCycle,
+  parseIsoDate,
 } from './calculations';
 import {
   formatFullDate,
@@ -39,6 +43,7 @@ interface ReportLine {
   categoryColor: string;
   dueIso: string;
   isPaid: boolean;
+  isPrepaid: boolean;
   convertedAmount: number;
   originalAmount: number;
   originalCurrency: string;
@@ -110,7 +115,7 @@ function collectReportLines(
   start: Date,
   end: Date
 ): ReportLine[] {
-  const activeItems = items.filter(isItemActive);
+  const activeItems = items.filter((it) => isItemActive(it));
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const lines: ReportLine[] = [];
 
@@ -123,6 +128,7 @@ function collectReportLines(
   while ((curY < endY || (curY === endY && curM0 <= endM0)) && guard < 24) {
     guard++;
     for (const item of activeItems) {
+      if (isPrepaidCycle(item.cycle)) continue;
       const occDay = getOccurrenceDayInMonth(item, curY, curM0);
       if (occDay === null) continue;
       const dt = new Date(curY, curM0, occDay);
@@ -149,6 +155,7 @@ function collectReportLines(
         categoryColor: catSwatch,
         dueIso: toIso(dt),
         isPaid: isItemPaidInMonth(paidRecords, item.id, curY, curM0),
+        isPrepaid: false,
         convertedAmount: amt.convertedAmount,
         originalAmount: amt.originalAmount,
         originalCurrency: amt.originalCurrency,
@@ -161,6 +168,46 @@ function collectReportLines(
       curM0 = 0;
       curY += 1;
     }
+  }
+
+  // Include active prepaid passes whose lifespan overlaps [start, end] once as paid reference rows
+  const tLocal = getTranslations(settings.language);
+  for (const item of activeItems) {
+    if (!isPrepaidCycle(item.cycle)) continue;
+    const pStartIso = getEffectiveStartDate(item);
+    const pEndIso = getEffectiveEndDate(item);
+    if (!pEndIso) continue;
+    const ps = parseIsoDate(pStartIso);
+    const pe = parseIsoDate(pEndIso);
+    const pStartDt = new Date(ps.year, ps.month0, ps.day);
+    const pEndDt = new Date(pe.year, pe.month0, pe.day);
+    if (pEndDt < start || pStartDt > end) continue;
+
+    const cat = catMap.get(item.categoryId);
+    const catName = cat
+      ? getDefaultCategoryName(cat.id, cat.nameAr, cat.nameEn, settings.language)
+      : tLocal.pdfOther;
+    const catSwatch = cat
+      ? CATEGORY_THEME_MAP[cat.color]?.swatch || '#141413'
+      : '#141413';
+    const amt = getItemDisplayAmount(
+      item,
+      settings.currency,
+      settings.usdToSarRate,
+      settings.customRates
+    );
+    lines.push({
+      item,
+      categoryName: catName,
+      categoryColor: catSwatch,
+      dueIso: pEndIso,
+      isPaid: true,
+      isPrepaid: true,
+      convertedAmount: amt.convertedAmount,
+      originalAmount: amt.originalAmount,
+      originalCurrency: amt.originalCurrency,
+      isConverted: amt.isConverted,
+    });
   }
 
   lines.sort((a, b) => a.dueIso.localeCompare(b.dueIso) || b.convertedAmount - a.convertedAmount);
@@ -226,10 +273,11 @@ export async function generateAndSharePdfReport(
   const { start, end } = resolveReportRange(options);
   const lines = collectReportLines(items, categories, paidRecords, settings, start, end);
 
-  const totalSpend = lines.reduce((sum, l) => sum + l.convertedAmount, 0);
-  const paidSpend = lines.filter((l) => l.isPaid).reduce((sum, l) => sum + l.convertedAmount, 0);
+  const billableLines = lines.filter((l) => !l.isPrepaid);
+  const totalSpend = billableLines.reduce((sum, l) => sum + l.convertedAmount, 0);
+  const paidSpend = billableLines.filter((l) => l.isPaid).reduce((sum, l) => sum + l.convertedAmount, 0);
   const remainingSpend = Math.max(0, totalSpend - paidSpend);
-  const activeCount = items.filter(isItemActive).length;
+  const activeCount = items.filter((it) => isItemActive(it)).length;
 
   const now = new Date();
   const insights = calculateInsights(
@@ -247,7 +295,7 @@ export async function generateAndSharePdfReport(
     string,
     { name: string; color: string; total: number; count: number }
   >();
-  for (const line of lines) {
+  for (const line of billableLines) {
     const prev = catTotals.get(line.categoryName) || {
       name: line.categoryName,
       color: line.categoryColor,
@@ -420,9 +468,26 @@ export async function generateAndSharePdfReport(
           )}</td></tr>`
         : chunk
             .map((l) => {
-              const statusText = l.isPaid ? t.paid : t.pdfUpcomingStatus;
-              const statusBg = l.isPaid ? '#C6ECC2' : '#F2F2EF';
-              const statusColor = l.isPaid ? '#132B12' : '#5F5E5D';
+              const statusText = l.isPrepaid
+                ? t.pdfPrepaidStatus
+                : l.isPaid
+                ? t.paid
+                : t.pdfUpcomingStatus;
+              const statusBg = l.isPrepaid
+                ? '#FFF0A8'
+                : l.isPaid
+                ? '#C6ECC2'
+                : '#F2F2EF';
+              const statusColor = l.isPrepaid
+                ? '#362B04'
+                : l.isPaid
+                ? '#132B12'
+                : '#5F5E5D';
+              const dateCell = l.isPrepaid
+                ? `${escapeHtml(t.pdfExpiresPrefix)}: ${escapeHtml(
+                    formatFullDate(l.dueIso, settings.language)
+                  )}`
+                : escapeHtml(formatFullDate(l.dueIso, settings.language));
               const origTag = l.isConverted
                 ? `<div style="font-size:10px;color:#646460;margin-top:2px;">${escapeHtml(
                     formatMoney(l.originalAmount, l.originalCurrency, settings.language)
@@ -439,8 +504,8 @@ export async function generateAndSharePdfReport(
                   <td style="padding:11px 8px;font-size:11px;color:#5F5E5D;white-space:nowrap;">
                     ${escapeHtml(getCycleLabel(l.item.cycle, settings.language))}
                   </td>
-                  <td style="padding:11px 8px;font-size:11px;color:#5F5E5D;white-space:nowrap;">
-                    ${escapeHtml(formatFullDate(l.dueIso, settings.language))}
+                  <td style="padding:11px 8px;font-size:11px;color:#5F5E5D;line-height:1.35;">
+                    ${dateCell}
                   </td>
                   <td style="padding:11px 8px;white-space:nowrap;">
                     <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${statusBg};color:${statusColor};font-size:11px;font-weight:600;">

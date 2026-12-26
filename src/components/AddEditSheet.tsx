@@ -16,7 +16,20 @@ import type {
   SubscriptionItem,
   SubscriptionStatus,
 } from '../types';
-import { convertCurrencyValue } from '../utils/calculations';
+import {
+  addMonthsClamped,
+  convertCurrencyValue,
+  daysBetweenIso,
+  getEffectiveEndDate,
+  getEffectiveStartDate,
+  getTodayIso,
+  isInstallmentCycle,
+  isPrepaidCycle,
+  round2,
+  syncInstallmentOnCountChange,
+  syncInstallmentOnMonthlyChange,
+  syncInstallmentOnTotalAmountChange,
+} from '../utils/calculations';
 import { hapticLight, hapticSuccess } from '../utils/haptics';
 import {
   formatFullDate,
@@ -26,13 +39,17 @@ import {
   getTranslations,
 } from '../utils/i18n';
 import { requestNotificationPermission } from '../utils/notifications';
+import { useScrollLock } from '../utils/useScrollLock';
 import { AppIcon } from './AppIcon';
 import { BrandLogo } from './BrandLogo';
 import { CurrencyPickerModal } from './CurrencyPickerModal';
 
+type PrepaidPreset = '1' | '3' | '6' | '12' | 'custom';
+
 interface AddEditSheetProps {
   isOpen: boolean;
   editingItem: SubscriptionItem | null;
+  renewMode?: boolean;
   defaultCategoryId?: string;
   categories: Category[];
   lang: Language;
@@ -49,17 +66,10 @@ interface AddEditSheetProps {
   onTogglePaidCurrentMonth?: (id: string) => void;
 }
 
-function getTodayIso(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   isOpen,
   editingItem,
+  renewMode = false,
   defaultCategoryId,
   categories,
   lang,
@@ -83,7 +93,11 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   const [categoryId, setCategoryId] = useState<string>(
     defaultCategoryId || categories[0]?.id || 'streaming'
   );
+  const [startDate, setStartDate] = useState(getTodayIso());
+  const [endDate, setEndDate] = useState('');
   const [renewalDate, setRenewalDate] = useState(getTodayIso());
+  const [startDateTouched, setStartDateTouched] = useState(false);
+  const [prepaidPreset, setPrepaidPreset] = useState<PrepaidPreset>('6');
   const [logoMode, setLogoMode] = useState<LogoMode>('auto');
   const [customEmoji, setCustomEmoji] = useState('💳');
   const [customColorIdx, setCustomColorIdx] = useState(0);
@@ -103,28 +117,69 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  useScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
     setConfirmDelete(false);
+    const today = getTodayIso();
 
     if (editingItem) {
+      const normalizedCycle: BillingCycle = isInstallmentCycle(editingItem.cycle)
+        ? 'installment'
+        : editingItem.cycle;
+
       setServiceInput(editingItem.name);
       setWebsiteInput(editingItem.website || '');
       setAmountInput(String(editingItem.amount));
       setItemCurrency(editingItem.currency || currency);
-      setCycle(editingItem.cycle);
+      setCycle(normalizedCycle);
       setCategoryId(editingItem.categoryId);
-      setRenewalDate(editingItem.renewalDate);
       setLogoMode(editingItem.logoMode || 'auto');
       setPaymentMethod(editingItem.paymentMethod || '');
       setNotes(editingItem.notes || '');
-      setStatus(editingItem.status === 'paused' ? 'paused' : 'active');
       setReminderEnabled(editingItem.reminderEnabled !== false);
       setReminderDays(
         typeof editingItem.reminderDaysBefore === 'number'
           ? Math.max(0, Math.min(30, editingItem.reminderDaysBefore))
+          : isPrepaidCycle(normalizedCycle)
+          ? 7
           : 1
       );
+
+      if (renewMode && isPrepaidCycle(normalizedCycle)) {
+        const months = editingItem.prepaidDurationMonths || 6;
+        const matchedPreset: PrepaidPreset =
+          months === 1 || months === 3 || months === 6 || months === 12
+            ? (String(months) as PrepaidPreset)
+            : '6';
+        const nextEnd = addMonthsClamped(today, Number(matchedPreset));
+        setStartDate(today);
+        setEndDate(nextEnd);
+        setRenewalDate(nextEnd);
+        setPrepaidPreset(matchedPreset);
+        setStatus('active');
+        setStartDateTouched(true);
+      } else {
+        const effStart = getEffectiveStartDate(editingItem);
+        const effEnd = getEffectiveEndDate(editingItem) || '';
+        setStartDate(effStart);
+        setEndDate(effEnd);
+        setRenewalDate(editingItem.renewalDate || effStart);
+        setStatus(editingItem.status || 'active');
+        setStartDateTouched(true);
+
+        if (isPrepaidCycle(normalizedCycle)) {
+          const dm = editingItem.prepaidDurationMonths;
+          if (dm === 1 || dm === 3 || dm === 6 || dm === 12) {
+            setPrepaidPreset(String(dm) as PrepaidPreset);
+          } else {
+            setPrepaidPreset('custom');
+          }
+        } else {
+          setPrepaidPreset('6');
+        }
+      }
 
       if (editingItem.customBadge) {
         setCustomEmoji(editingItem.customBadge.emoji);
@@ -136,26 +191,35 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
         setCustomEmoji('💳');
         setCustomColorIdx(0);
       }
+
+      const initTotalInst =
+        editingItem.totalInstallments !== undefined ? String(editingItem.totalInstallments) : '4';
+      const initPaidInst =
+        editingItem.paidInstallments !== undefined ? String(editingItem.paidInstallments) : '0';
+      setTotalInstInput(initTotalInst);
+      setPaidInstInput(initPaidInst);
       setTotalDebtInput(
-        editingItem.totalDebtAmount !== undefined ? String(editingItem.totalDebtAmount) : ''
+        editingItem.totalDebtAmount !== undefined
+          ? String(editingItem.totalDebtAmount)
+          : String(round2(editingItem.amount * (parseInt(initTotalInst, 10) || 4)))
       );
       setPaidDebtInput(
-        editingItem.paidDebtAmount !== undefined ? String(editingItem.paidDebtAmount) : ''
-      );
-      setTotalInstInput(
-        editingItem.totalInstallments !== undefined ? String(editingItem.totalInstallments) : '4'
-      );
-      setPaidInstInput(
-        editingItem.paidInstallments !== undefined ? String(editingItem.paidInstallments) : '0'
+        editingItem.paidDebtAmount !== undefined
+          ? String(editingItem.paidDebtAmount)
+          : String(round2(editingItem.amount * (parseInt(initPaidInst, 10) || 0)))
       );
     } else {
       setServiceInput('');
       setWebsiteInput('');
       setAmountInput('');
       setItemCurrency(currency);
-      setCycle(defaultCategoryId === 'debts' ? 'debt' : 'monthly');
+      setCycle(defaultCategoryId === 'debts' ? 'installment' : 'monthly');
       setCategoryId(defaultCategoryId || 'streaming');
-      setRenewalDate(getTodayIso());
+      setStartDate(today);
+      setEndDate('');
+      setRenewalDate(today);
+      setStartDateTouched(false);
+      setPrepaidPreset('6');
       setLogoMode('auto');
       setCustomEmoji('💳');
       setCustomColorIdx(0);
@@ -169,7 +233,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       setTotalInstInput('4');
       setPaidInstInput('0');
     }
-  }, [isOpen, editingItem, defaultCategoryId, currency]);
+  }, [isOpen, editingItem, renewMode, defaultCategoryId, currency]);
 
   const resolved = useMemo(
     () => resolveBrand(serviceInput, websiteInput),
@@ -195,31 +259,127 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       setCategoryId(preset.suggestedCategoryId);
     }
     if (preset.suggestedCategoryId === 'debts') {
-      setCycle('debt');
+      handleCycleChange('installment');
     }
   };
 
   const handleCycleChange = (nextCycle: BillingCycle) => {
     hapticLight();
     setCycle(nextCycle);
-    if (nextCycle === 'debt' && categories.some((c) => c.id === 'debts')) {
-      setCategoryId('debts');
+
+    if (nextCycle === 'installment') {
+      if (categories.some((c) => c.id === 'debts')) {
+        setCategoryId('debts');
+      }
+      const synced = syncInstallmentOnMonthlyChange(amountInput, totalInstInput, paidInstInput);
+      if (synced) {
+        setTotalDebtInput(synced.totalDebt);
+        setPaidDebtInput(synced.paidDebt);
+      }
+    } else if (nextCycle === 'prepaid') {
+      const months = prepaidPreset === 'custom' ? 6 : Number(prepaidPreset);
+      if (prepaidPreset === 'custom' && !endDate) {
+        setPrepaidPreset('6');
+      }
+      const baseStart = startDate || getTodayIso();
+      const computedEnd = endDate && endDate > baseStart ? endDate : addMonthsClamped(baseStart, months);
+      setEndDate(computedEnd);
+      setRenewalDate(computedEnd);
+      if (!editingItem) {
+        setReminderDays(7);
+      }
     }
   };
 
-  const handleInstallmentChange = (nextTotalStr: string, nextPaidStr: string) => {
-    setTotalInstInput(nextTotalStr);
-    setPaidInstInput(nextPaidStr);
-    const amt = parseFloat(amountInput);
-    const totInst = parseInt(nextTotalStr, 10);
-    const pdInst = parseInt(nextPaidStr, 10);
-    if (Number.isFinite(amt) && amt > 0) {
-      if (Number.isFinite(totInst) && totInst > 0) {
-        setTotalDebtInput(String(Number((amt * totInst).toFixed(2))));
+  // --- Reactive Installment Handlers ---
+  const handleAmountInputChange = (val: string) => {
+    setAmountInput(val);
+    if (cycle === 'installment') {
+      const synced = syncInstallmentOnMonthlyChange(val, totalInstInput, paidInstInput);
+      if (synced) {
+        setTotalDebtInput(synced.totalDebt);
+        setPaidDebtInput(synced.paidDebt);
+      } else if (val.trim() === '') {
+        setTotalDebtInput('');
+        setPaidDebtInput('');
       }
-      if (Number.isFinite(pdInst) && pdInst >= 0) {
-        setPaidDebtInput(String(Number((amt * pdInst).toFixed(2))));
+    }
+  };
+
+  const handleInstallmentCountChange = (nextTotalStr: string, nextPaidStr: string) => {
+    const synced = syncInstallmentOnCountChange(amountInput, nextTotalStr, nextPaidStr);
+    setTotalInstInput(synced.totalInst);
+    setPaidInstInput(synced.paidInst);
+    if (synced.totalDebt !== undefined) setTotalDebtInput(synced.totalDebt);
+    if (synced.paidDebt !== undefined) setPaidDebtInput(synced.paidDebt);
+  };
+
+  const handleTotalDebtInputChange = (val: string) => {
+    setTotalDebtInput(val);
+    const synced = syncInstallmentOnTotalAmountChange(val, totalInstInput, paidInstInput);
+    if (synced) {
+      setAmountInput(synced.monthlyAmount);
+      setPaidDebtInput(synced.paidDebt);
+    }
+  };
+
+  const parsedTotalInst = Math.max(1, parseInt(totalInstInput, 10) || 1);
+  const parsedPaidInst = Math.max(0, Math.min(parsedTotalInst, parseInt(paidInstInput, 10) || 0));
+
+  const stepTotalInstallments = (delta: number) => {
+    hapticLight();
+    const nextTotal = Math.max(1, Math.min(120, parsedTotalInst + delta));
+    const nextPaid = Math.min(parsedPaidInst, nextTotal);
+    handleInstallmentCountChange(String(nextTotal), String(nextPaid));
+  };
+
+  const stepPaidInstallments = (delta: number) => {
+    hapticLight();
+    const nextPaid = Math.max(0, Math.min(parsedTotalInst, parsedPaidInst + delta));
+    handleInstallmentCountChange(String(parsedTotalInst), String(nextPaid));
+  };
+
+  // --- Prepaid & Date Handlers ---
+  const handleStartDateChange = (nextStart: string) => {
+    setStartDate(nextStart);
+    setStartDateTouched(true);
+    if (cycle === 'prepaid') {
+      if (prepaidPreset !== 'custom') {
+        const nextEnd = addMonthsClamped(nextStart, Number(prepaidPreset));
+        setEndDate(nextEnd);
+        setRenewalDate(nextEnd);
+      } else if (endDate && endDate < nextStart) {
+        setEndDate(nextStart);
+        setRenewalDate(nextStart);
       }
+    } else if (!editingItem && cycle === 'installment') {
+      setRenewalDate(nextStart);
+    }
+  };
+
+  const handleRenewalDateChange = (nextRenewal: string) => {
+    setRenewalDate(nextRenewal);
+    if (!editingItem && !startDateTouched && nextRenewal < startDate) {
+      setStartDate(nextRenewal);
+    }
+  };
+
+  const handlePrepaidPresetSelect = (preset: PrepaidPreset) => {
+    hapticLight();
+    setPrepaidPreset(preset);
+    if (preset !== 'custom') {
+      const baseStart = startDate || getTodayIso();
+      const nextEnd = addMonthsClamped(baseStart, Number(preset));
+      setEndDate(nextEnd);
+      setRenewalDate(nextEnd);
+    }
+  };
+
+  const handleEndDateChange = (nextEnd: string) => {
+    setEndDate(nextEnd);
+    if (cycle === 'prepaid') {
+      setPrepaidPreset('custom');
+      setRenewalDate(nextEnd);
     }
   };
 
@@ -245,31 +405,79 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   const paymentSuggestions =
     lang === 'ar' ? PAYMENT_METHOD_SUGGESTIONS.ar : PAYMENT_METHOD_SUGGESTIONS.en;
 
+  const effectivePrepaidEnd =
+    cycle === 'prepaid'
+      ? endDate ||
+        addMonthsClamped(
+          startDate || getTodayIso(),
+          prepaidPreset === 'custom' ? 6 : Number(prepaidPreset)
+        )
+      : '';
+  const prepaidDaysLeftPreview =
+    cycle === 'prepaid' && effectivePrepaidEnd
+      ? Math.max(0, daysBetweenIso(getTodayIso(), effectivePrepaidEnd))
+      : 0;
+
+  const installmentFinalDate =
+    cycle === 'installment'
+      ? addMonthsClamped(startDate || getTodayIso(), Math.max(0, parsedTotalInst - 1))
+      : '';
+  const installmentRemainingCount = Math.max(0, parsedTotalInst - parsedPaidInst);
+  const parsedTotalDebtNum = parseFloat(totalDebtInput.replace(/,/g, ''));
+  const parsedPaidDebtNum = parseFloat(paidDebtInput.replace(/,/g, ''));
+  const installmentRemainingAmt = Math.max(
+    0,
+    round2(
+      (Number.isFinite(parsedTotalDebtNum) ? parsedTotalDebtNum : 0) -
+        (Number.isFinite(parsedPaidDebtNum) ? parsedPaidDebtNum : 0)
+    )
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedName = serviceInput.trim();
     const parsedAmount = parseFloat(amountInput.replace(/,/g, ''));
     if (!cleanedName || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
 
+    const today = getTodayIso();
+    const finalStartDate = startDate || today;
     const finalDomain = resolved.domain || websiteInput.trim() || undefined;
-    const totalInst = Math.max(0, parseInt(totalInstInput, 10) || 0);
-    const paidInst = Math.max(0, parseInt(paidInstInput, 10) || 0);
+    const totalInst = Math.max(1, parseInt(totalInstInput, 10) || 1);
+    const paidInst = Math.max(0, Math.min(totalInst, parseInt(paidInstInput, 10) || 0));
     const parsedTotalDebt = parseFloat(totalDebtInput.replace(/,/g, ''));
     const parsedPaidDebt = parseFloat(paidDebtInput.replace(/,/g, ''));
+
+    let finalEndDate: string | undefined = endDate || undefined;
+    let finalRenewalDate = renewalDate || finalStartDate;
+    let finalDurationMonths: number | undefined = undefined;
+
+    if (cycle === 'prepaid') {
+      finalDurationMonths =
+        prepaidPreset === 'custom' ? undefined : Number(prepaidPreset);
+      finalEndDate =
+        endDate ||
+        addMonthsClamped(finalStartDate, finalDurationMonths || 6);
+      finalRenewalDate = finalEndDate;
+    } else if (cycle === 'installment') {
+      finalEndDate = addMonthsClamped(finalStartDate, totalInst - 1);
+    }
 
     const payload: Omit<SubscriptionItem, 'id' | 'createdAt'> = {
       name: cleanedName,
       website: finalDomain,
-      amount: Number(parsedAmount.toFixed(2)),
+      amount: round2(parsedAmount),
       currency: itemCurrency,
       cycle,
       categoryId,
-      renewalDate: renewalDate || getTodayIso(),
+      startDate: finalStartDate,
+      endDate: finalEndDate,
+      prepaidDurationMonths: finalDurationMonths,
+      renewalDate: finalRenewalDate,
       logoMode,
       brandColor: resolved.bgColor,
       brandTextColor: resolved.textColor,
       brandShort: resolved.short,
-      status,
+      status: renewMode ? 'active' : status,
       paymentMethod: paymentMethod.trim() || undefined,
       notes: notes.trim() || undefined,
       reminderEnabled,
@@ -282,18 +490,18 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               textColor: customColor.text,
             }
           : undefined,
-      ...(cycle === 'debt'
+      ...(cycle === 'installment'
         ? {
             totalDebtAmount:
               Number.isFinite(parsedTotalDebt) && parsedTotalDebt > 0
-                ? Number(parsedTotalDebt.toFixed(2))
-                : Number((parsedAmount * Math.max(1, totalInst)).toFixed(2)),
+                ? round2(parsedTotalDebt)
+                : round2(parsedAmount * totalInst),
             paidDebtAmount:
               Number.isFinite(parsedPaidDebt) && parsedPaidDebt >= 0
-                ? Number(parsedPaidDebt.toFixed(2))
-                : Number((parsedAmount * paidInst).toFixed(2)),
-            totalInstallments: totalInst > 0 ? totalInst : undefined,
-            paidInstallments: totalInst > 0 ? Math.min(totalInst, paidInst) : undefined,
+                ? round2(parsedPaidDebt)
+                : round2(parsedAmount * paidInst),
+            totalInstallments: totalInst,
+            paidInstallments: paidInst,
           }
         : {
             totalDebtAmount: undefined,
@@ -312,10 +520,16 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
     onClose();
   };
 
+  const sheetHeading = renewMode
+    ? t.renewPrepaidTitle
+    : editingItem
+    ? t.editSubscription
+    : t.addSubscription;
+
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter"
+        className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
         onClick={onClose}
       >
         <div
@@ -323,7 +537,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
           aria-modal="true"
           aria-labelledby="sheet-title"
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-t-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 pb-8 shadow-2xl border-t border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
+          className="w-full max-w-md max-h-[92vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 pb-8 shadow-2xl border-t border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
         >
           <div
             className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-1 shrink-0"
@@ -335,7 +549,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               id="sheet-title"
               className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface"
             >
-              {editingItem ? t.editSubscription : t.addSubscription}
+              {sheetHeading}
             </h2>
             <button
               type="button"
@@ -348,7 +562,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
           </header>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            {/* Service Search Input + Offline 109-Brand Library */}
+            {/* Service Search Input + Offline Brand Library */}
             <section className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <label
@@ -496,7 +710,11 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   htmlFor="price-input"
                   className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 >
-                  {cycle === 'debt' ? t.installmentAmount : t.amount}
+                  {cycle === 'installment'
+                    ? t.installmentAmount
+                    : cycle === 'prepaid'
+                    ? t.prepaidAmountLabel
+                    : t.amount}
                 </label>
 
                 <div className="inline-flex items-center gap-1 p-0.5 rounded-full bg-light-surface-container dark:bg-dark-card-low text-[11px]">
@@ -541,7 +759,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   inputMode="decimal"
                   dir="ltr"
                   value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
+                  onChange={(e) => handleAmountInputChange(e.target.value)}
                   placeholder="0.00"
                   className="w-full bg-transparent border-none focus:ring-0 font-display font-num text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums p-0 text-start rtl:text-end"
                 />
@@ -557,7 +775,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               )}
             </section>
 
-            {/* Billing Cycle Segmented Pill */}
+            {/* Flexible 6-Cycle Selector */}
             <section className="flex flex-col gap-2">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {t.billingCycle}
@@ -565,13 +783,16 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               <div
                 role="tablist"
                 aria-label={t.billingCycle}
-                className="grid grid-cols-3 p-1 rounded-full bg-light-surface-container dark:bg-dark-card-low border border-light-outline-variant/60 dark:border-dark-border"
+                className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-light-surface-container dark:bg-dark-card-low border border-light-outline-variant/60 dark:border-dark-border"
               >
                 {(
                   [
                     { id: 'monthly', label: t.cycleMonthly },
+                    { id: 'quarterly', label: t.cycleQuarterly },
+                    { id: 'semi_annual', label: t.cycleSemiAnnual },
                     { id: 'yearly', label: t.cycleYearly },
-                    { id: 'debt', label: t.cycleDebt },
+                    { id: 'installment', label: t.cycleDebt },
+                    { id: 'prepaid', label: t.cyclePrepaid },
                   ] as const
                 ).map((opt) => {
                   const active = cycle === opt.id;
@@ -582,13 +803,13 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                       type="button"
                       aria-selected={active}
                       onClick={() => handleCycleChange(opt.id)}
-                      className={`py-2 px-2 rounded-full text-center transition-all ${
+                      className={`py-2 px-1.5 rounded-xl text-center transition-all ${
                         active
-                          ? 'bg-light-surface-container-lowest dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
+                          ? 'bg-light-surface-container-lowest dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface shadow-sm font-semibold'
                           : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                       }`}
                     >
-                      <span className="font-label text-label-md whitespace-nowrap">
+                      <span className="font-label text-[11px] sm:text-[12px] leading-tight block truncate">
                         {opt.label}
                       </span>
                     </button>
@@ -597,64 +818,135 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               </div>
             </section>
 
-            {/* Installment Plan Details */}
-            {cycle === 'debt' && (
-              <section className="animate-popover-enter rounded-2xl bg-peach/40 dark:bg-dark-peach/65 border border-peach dark:border-dark-on-peach/20 p-4 flex flex-col gap-3">
-                <div className="flex items-center gap-2 text-on-peach dark:text-dark-on-peach">
+            {/* Installment Plan Details (Instant Reactive Math) */}
+            {cycle === 'installment' && (
+              <section className="animate-popover-enter rounded-2xl bg-peach/40 dark:bg-dark-peach/65 border border-peach dark:border-dark-on-peach/20 p-4 flex flex-col gap-3.5 text-center">
+                <div className="flex items-center justify-center gap-2 text-on-peach dark:text-dark-on-peach">
                   <AppIcon name="credit_score" size={17} />
                   <span className="font-title text-title-md">{t.paymentPlanDetails}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1">
+                  {/* Total Installments Stepper + Editable Input */}
+                  <div className="flex flex-col items-center">
+                    <label
+                      htmlFor="total-installments-input"
+                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                    >
                       {t.totalInstallments}
                     </label>
-                    <input
-                      type="number"
-                      min="1"
-                      inputMode="numeric"
+                    <div
                       dir="ltr"
-                      value={totalInstInput}
-                      onChange={(e) => handleInstallmentChange(e.target.value, paidInstInput)}
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
-                    />
+                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stepTotalInstallments(-1)}
+                        disabled={parsedTotalInst <= 1}
+                        aria-label="Decrease total installments"
+                        className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-card-low inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-35 active:scale-90 transition-transform shrink-0"
+                      >
+                        <AppIcon name="remove" size={15} />
+                      </button>
+                      <input
+                        id="total-installments-input"
+                        type="number"
+                        min="1"
+                        max="120"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={totalInstInput}
+                        onChange={(e) => handleInstallmentCountChange(e.target.value, paidInstInput)}
+                        className="w-full min-w-0 bg-transparent border-none focus:ring-0 p-0 text-center font-num font-bold text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => stepTotalInstallments(1)}
+                        disabled={parsedTotalInst >= 120}
+                        aria-label="Increase total installments"
+                        className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-card-low inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-35 active:scale-90 transition-transform shrink-0"
+                      >
+                        <AppIcon name="add" size={15} />
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1">
+
+                  {/* Paid Installments Stepper + Editable Input */}
+                  <div className="flex flex-col items-center">
+                    <label
+                      htmlFor="paid-installments-input"
+                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                    >
                       {t.paidInstallments}
                     </label>
-                    <input
-                      type="number"
-                      min="0"
-                      inputMode="numeric"
+                    <div
                       dir="ltr"
-                      value={paidInstInput}
-                      onChange={(e) => handleInstallmentChange(totalInstInput, e.target.value)}
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
-                    />
+                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => stepPaidInstallments(-1)}
+                        disabled={parsedPaidInst <= 0}
+                        aria-label="Decrease paid installments"
+                        className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-card-low inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-35 active:scale-90 transition-transform shrink-0"
+                      >
+                        <AppIcon name="remove" size={15} />
+                      </button>
+                      <input
+                        id="paid-installments-input"
+                        type="number"
+                        min="0"
+                        max={parsedTotalInst}
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={paidInstInput}
+                        onChange={(e) => handleInstallmentCountChange(totalInstInput, e.target.value)}
+                        className="w-full min-w-0 bg-transparent border-none focus:ring-0 p-0 text-center font-num font-bold text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => stepPaidInstallments(1)}
+                        disabled={parsedPaidInst >= parsedTotalInst}
+                        aria-label="Increase paid installments"
+                        className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-card-low inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-35 active:scale-90 transition-transform shrink-0"
+                      >
+                        <AppIcon name="add" size={15} />
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1">
+
+                  {/* Total Plan Amount (Reactive bi-directional sync) */}
+                  <div className="flex flex-col items-center">
+                    <label
+                      htmlFor="total-debt-input"
+                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                    >
                       {t.totalPlanAmount} ({itemSym})
                     </label>
                     <input
+                      id="total-debt-input"
                       type="number"
                       step="0.01"
                       min="0"
                       inputMode="decimal"
                       dir="ltr"
                       value={totalDebtInput}
-                      onChange={(e) => setTotalDebtInput(e.target.value)}
+                      onChange={(e) => handleTotalDebtInputChange(e.target.value)}
                       placeholder="1800"
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
+                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
                     />
                   </div>
-                  <div>
-                    <label className="block font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1">
+
+                  {/* Paid So Far (Preserves decimal typing cleanly) */}
+                  <div className="flex flex-col items-center">
+                    <label
+                      htmlFor="paid-debt-input"
+                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                    >
                       {t.paidSoFar} ({itemSym})
                     </label>
                     <input
+                      id="paid-debt-input"
                       type="number"
                       step="0.01"
                       min="0"
@@ -662,10 +954,131 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                       dir="ltr"
                       value={paidDebtInput}
                       onChange={(e) => setPaidDebtInput(e.target.value)}
-                      placeholder="900"
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
+                      placeholder="0"
+                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
                     />
                   </div>
+                </div>
+
+                {/* Live Remaining & Final Installment Date Summary */}
+                <div className="flex flex-col gap-1 pt-2 border-t border-on-peach/15 dark:border-dark-on-peach/20 text-[11px] font-label text-on-peach/90 dark:text-dark-on-peach/90 tabular-nums">
+                  <span>
+                    {t.installmentRemainingSummary(
+                      installmentRemainingCount,
+                      formatMoney(installmentRemainingAmt, itemCurrency, lang)
+                    )}
+                  </span>
+                  {installmentFinalDate && (
+                    <span className="opacity-85">
+                      {t.installmentFinalDateLabel(formatFullDate(installmentFinalDate, lang))}
+                    </span>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* Prepaid / Fixed-Term Pass Details */}
+            {cycle === 'prepaid' && (
+              <section className="animate-popover-enter rounded-2xl bg-sky/45 dark:bg-dark-sky/75 border border-sky dark:border-dark-on-sky/20 p-4 flex flex-col gap-3.5">
+                <div className="flex items-center justify-center gap-2 text-on-sky dark:text-dark-on-sky">
+                  <AppIcon name="hourglass_top" size={17} />
+                  <span className="font-title text-title-md">{t.prepaidPlanDetails}</span>
+                </div>
+
+                {/* Duration Presets */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-label text-[11px] text-on-sky/80 dark:text-dark-on-sky/80">
+                    {t.durationLabel}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: '1', label: t.duration1Month },
+                        { id: '3', label: t.duration3Months },
+                        { id: '6', label: t.duration6Months },
+                        { id: '12', label: t.duration1Year },
+                        { id: 'custom', label: t.durationCustom },
+                      ] as const
+                    ).map((opt) => {
+                      const active = prepaidPreset === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handlePrepaidPresetSelect(opt.id)}
+                          className={`px-3 py-1.5 rounded-full font-label text-[11px] font-semibold transition-all ${
+                            active
+                              ? 'bg-on-sky text-white dark:bg-dark-on-sky dark:text-[#102845] shadow-xs'
+                              : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-on-sky/15 dark:border-dark-on-sky/20'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Purchase / Start Date + Expiration Date */}
+                <div className="grid grid-cols-1 gap-2.5">
+                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-sky/20 dark:border-dark-on-sky/20">
+                    <div className="flex items-center gap-2">
+                      <AppIcon name="calendar_today" size={16} className="text-on-sky dark:text-dark-on-sky" />
+                      <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                        {t.purchaseDateLabel}
+                      </span>
+                    </div>
+                    <div className="relative flex items-center">
+                      <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        {formatFullDate(startDate, lang)}
+                      </span>
+                      <input
+                        type="date"
+                        aria-label={t.purchaseDateLabel}
+                        value={startDate}
+                        onChange={(e) => handleStartDateChange(e.target.value)}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-sky/20 dark:border-dark-on-sky/20">
+                    <div className="flex items-center gap-2">
+                      <AppIcon name="event_available" size={16} className="text-on-sky dark:text-dark-on-sky" />
+                      <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                        {t.endDateLabel}
+                      </span>
+                    </div>
+                    <div className="relative flex items-center">
+                      <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        {formatFullDate(effectivePrepaidEnd, lang)}
+                      </span>
+                      <input
+                        type="date"
+                        aria-label={t.endDateLabel}
+                        min={startDate}
+                        value={effectivePrepaidEnd}
+                        onChange={(e) => handleEndDateChange(e.target.value)}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Prepaid Reference Summary */}
+                <div className="rounded-xl bg-light-surface-container-lowest/85 dark:bg-dark-card/85 px-3 py-2.5 flex flex-col gap-1 border border-on-sky/15 dark:border-dark-on-sky/15">
+                  <p className="font-label text-[12px] font-semibold text-on-sky dark:text-dark-on-sky tabular-nums">
+                    {Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
+                      ? `${t.paidUpfrontBadge(formatMoney(parsedAmountPreview, itemCurrency, lang))} • `
+                      : ''}
+                    {t.expiresOnLabel(formatFullDate(effectivePrepaidEnd, lang))} •{' '}
+                    {prepaidDaysLeftPreview === 0
+                      ? t.expiresTodayLabel
+                      : t.daysLeftLabel(prepaidDaysLeftPreview)}
+                  </p>
+                  <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                    {t.prepaidZeroMonthlyHint}
+                  </p>
                 </div>
               </section>
             )}
@@ -702,33 +1115,104 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               </div>
             </section>
 
-            {/* Next Renewal Date Picker */}
-            <section className="relative flex items-center justify-between px-4 py-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border">
-              <div className="flex items-center gap-3">
-                <AppIcon
-                  name="calendar_today"
-                  size={18}
-                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                />
-                <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                  {t.nextRenewal}
-                </span>
-              </div>
-              <div className="relative flex items-center gap-1.5">
-                <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                  {formatFullDate(renewalDate, lang)}
-                </span>
-                <input
-                  type="date"
-                  aria-label={t.nextRenewal}
-                  value={renewalDate}
-                  onChange={(e) => setRenewalDate(e.target.value)}
-                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                />
-              </div>
-            </section>
+            {/* Lifecycle Dates (Non-Prepaid: Start Date + Billing Date + Optional End Date) */}
+            {cycle !== 'prepaid' && (
+              <section className="flex flex-col gap-2.5">
+                {/* Start Date */}
+                <div className="relative flex items-center justify-between px-4 py-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border">
+                  <div className="flex items-center gap-3">
+                    <AppIcon
+                      name="date_range"
+                      size={18}
+                      className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    />
+                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                      {t.startDateLabel}
+                    </span>
+                  </div>
+                  <div className="relative flex items-center gap-1.5">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                      {formatFullDate(startDate, lang)}
+                    </span>
+                    <input
+                      type="date"
+                      aria-label={t.startDateLabel}
+                      value={startDate}
+                      onChange={(e) => handleStartDateChange(e.target.value)}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                  </div>
+                </div>
 
-            {/* Redesigned Tactile Per-Subscription Notification Toggle Switch + Stepper */}
+                {/* Next Renewal / Billing Date */}
+                <div className="relative flex items-center justify-between px-4 py-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border">
+                  <div className="flex items-center gap-3">
+                    <AppIcon
+                      name="calendar_today"
+                      size={18}
+                      className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    />
+                    <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                      {t.nextRenewal}
+                    </span>
+                  </div>
+                  <div className="relative flex items-center gap-1.5">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                      {formatFullDate(renewalDate, lang)}
+                    </span>
+                    <input
+                      type="date"
+                      aria-label={t.nextRenewal}
+                      value={renewalDate}
+                      onChange={(e) => handleRenewalDateChange(e.target.value)}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    />
+                  </div>
+                </div>
+
+                {/* Optional End Date for Recurring Plans */}
+                {cycle !== 'installment' && (
+                  <div className="relative flex items-center justify-between px-4 py-3 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/80 dark:border-dark-border">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <AppIcon
+                        name="event_available"
+                        size={18}
+                        className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      />
+                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                        {t.endDateOptionalLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {endDate && (
+                        <button
+                          type="button"
+                          onClick={() => setEndDate('')}
+                          className="relative z-10 px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-card-high font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        >
+                          {t.clearDateBtn}
+                        </button>
+                      )}
+                      <div className="relative flex items-center">
+                        <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                          {endDate ? formatFullDate(endDate, lang) : '—'}
+                        </span>
+                        <input
+                          type="date"
+                          aria-label={t.endDateOptionalLabel}
+                          min={startDate}
+                          value={endDate}
+                          onChange={(e) => handleEndDateChange(e.target.value)}
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Per-Subscription Notification Toggle Switch + Stepper */}
             <section className="flex flex-col gap-3 p-4 rounded-2xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/70 dark:border-dark-border">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -756,7 +1240,6 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   </div>
                 </div>
 
-                {/* Clear Tactile ON/OFF Toggle Switch */}
                 <button
                   type="button"
                   role="switch"
@@ -783,7 +1266,6 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
               {reminderEnabled && (
                 <div className="flex flex-col gap-3 pt-2 border-t border-light-outline-variant/50 dark:border-dark-border">
-                  {/* Preset Quick Chips */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
                       { days: 0, label: t.notifySameDay },
@@ -813,10 +1295,9 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                     })}
                   </div>
 
-                  {/* Clean Tactile - / + Stepper Control (0–30 days) */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {t.customDaysLabel}
+                      {cycle === 'prepaid' ? t.customDaysLabelExpiry : t.customDaysLabel}
                     </span>
                     <div
                       dir="ltr"
@@ -911,9 +1392,9 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
             </section>
 
             {/* Edit Mode Utilities */}
-            {editingItem && (
+            {editingItem && !renewMode && (
               <section className="flex flex-col gap-2">
-                {onTogglePaidCurrentMonth && (
+                {onTogglePaidCurrentMonth && cycle !== 'prepaid' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -965,7 +1446,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
             {/* Primary CTA + Delete */}
             <div className="flex items-center gap-2.5 pt-1">
-              {editingItem && onDelete && (
+              {editingItem && !renewMode && onDelete && (
                 <button
                   type="button"
                   onClick={() => {
@@ -992,7 +1473,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                 className="flex-1 inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] px-6 py-4 shadow-md transition-transform active:scale-95"
               >
                 <span className="font-label text-label-lg">
-                  {editingItem ? t.saveChanges : t.saveAdd}
+                  {renewMode ? t.renewBtn : editingItem ? t.saveChanges : t.saveAdd}
                 </span>
               </button>
             </div>

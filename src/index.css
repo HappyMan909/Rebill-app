@@ -52,6 +52,14 @@
     color-scheme: dark;
   }
 
+  /* Prevent patchy/delayed color repaints during dark <-> light mode toggle */
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition: none !important;
+  }
+
   html[lang="ar"] body {
     font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", sans-serif;
   }

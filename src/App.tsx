@@ -14,6 +14,8 @@ import { useAppStore } from './store/useAppStore';
 import type { SubscriptionItem, TabId } from './types';
 import { isItemPaidInMonth } from './utils/calculations';
 import { hapticLight } from './utils/haptics';
+import { getTranslations } from './utils/i18n';
+import { AppIcon } from './components/AppIcon';
 import {
   checkForAppUpdate,
   dismissUpdateVersion,
@@ -24,6 +26,8 @@ import {
 export function App() {
   const {
     state,
+    completedInstallmentName,
+    dismissCompletedInstallment,
     addItem,
     updateItem,
     deleteItem,
@@ -52,10 +56,19 @@ export function App() {
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [editingItem, setEditingItem] = useState<SubscriptionItem | null>(null);
+  const [renewMode, setRenewMode] = useState(false);
   const [sheetDefaultCategory, setSheetDefaultCategory] = useState<string | undefined>(
     undefined
   );
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+
+  useEffect(() => {
+    if (!completedInstallmentName) return;
+    const timer = window.setTimeout(() => {
+      dismissCompletedInstallment();
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [completedInstallmentName, dismissCompletedInstallment]);
 
   const backStateRef = useRef({
     pdfModalOpen,
@@ -194,6 +207,7 @@ export function App() {
   const openAddSheet = (defaultCatId?: string) => {
     hapticLight();
     setEditingItem(null);
+    setRenewMode(false);
     setSheetDefaultCategory(defaultCatId);
     setSheetOpen(true);
   };
@@ -201,6 +215,15 @@ export function App() {
   const openEditSheet = (item: SubscriptionItem) => {
     hapticLight();
     setEditingItem(item);
+    setRenewMode(false);
+    setSheetDefaultCategory(item.categoryId);
+    setSheetOpen(true);
+  };
+
+  const openRenewSheet = (item: SubscriptionItem) => {
+    hapticLight();
+    setEditingItem(item);
+    setRenewMode(true);
     setSheetDefaultCategory(item.categoryId);
     setSheetOpen(true);
   };
@@ -239,11 +262,38 @@ export function App() {
     );
   }
 
+  const t = getTranslations(state.settings.language);
+
   return (
     <div className="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface transition-colors duration-200">
+      {completedInstallmentName && (
+        <div
+          role="status"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2.5rem)] max-w-md animate-popover-enter"
+        >
+          <div className="flex items-center justify-between gap-2.5 px-4 py-3 rounded-2xl accent-pill shadow-lg border border-black/5 dark:border-white/10">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AppIcon name="check_circle" size={18} />
+              <span className="font-label text-[12px] font-semibold leading-snug">
+                {t.installmentCompletedToast(completedInstallmentName)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={dismissCompletedInstallment}
+              aria-label={t.close}
+              className="w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 opacity-80 hover:opacity-100"
+            >
+              <AppIcon name="close" size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeTab === 'calendar' && (
         <HomeCalendarScreen
           items={state.items}
+          categories={state.categories}
           paidRecords={state.paidRecords}
           lang={state.settings.language}
           currency={state.settings.currency}
@@ -253,6 +303,7 @@ export function App() {
           theme={state.settings.theme}
           onQuickToggleTheme={handleQuickToggleTheme}
           onEditItem={openEditSheet}
+          onRenewItem={openRenewSheet}
           onTogglePaid={togglePaid}
           onTogglePause={togglePause}
           onAddClick={() => openAddSheet()}
@@ -271,6 +322,7 @@ export function App() {
           usdToSarRate={state.settings.usdToSarRate}
           customRates={state.settings.customRates}
           onEditItem={openEditSheet}
+          onRenewItem={openRenewSheet}
           onAddItemInCategory={(catId) => openAddSheet(catId)}
           onAddCategory={addCategory}
           onTogglePaid={togglePaid}
@@ -333,6 +385,7 @@ export function App() {
       <AddEditSheet
         isOpen={sheetOpen}
         editingItem={editingItem}
+        renewMode={renewMode}
         defaultCategoryId={sheetDefaultCategory}
         categories={state.categories}
         lang={state.settings.language}
@@ -344,7 +397,10 @@ export function App() {
             ? isItemPaidInMonth(state.paidRecords, editingItem.id, currentY, currentM0)
             : false
         }
-        onClose={() => setSheetOpen(false)}
+        onClose={() => {
+          setSheetOpen(false);
+          setRenewMode(false);
+        }}
         onSave={handleSaveItem}
         onDelete={deleteItem}
         onTogglePaidCurrentMonth={(id) => togglePaid(id, currentY, currentM0)}

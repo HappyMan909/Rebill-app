@@ -3,6 +3,7 @@ import { searchCurrencies } from '../data/currencies';
 import type { Language } from '../types';
 import { hapticLight } from '../utils/haptics';
 import { getTranslations } from '../utils/i18n';
+import { useScrollLock } from '../utils/useScrollLock';
 import { AppIcon } from './AppIcon';
 
 interface CurrencyPickerModalProps {
@@ -23,20 +24,22 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
   const t = getTranslations(lang);
   const [query, setQuery] = useState('');
 
+  useScrollLock(isOpen);
+
   const filtered = useMemo(() => searchCurrencies(query), [query]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[82vh] rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-3.5 animate-sheet-enter"
+        className="w-full max-w-md max-h-[82vh] rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-3.5 animate-sheet-enter overscroll-contain touch-auto"
       >
         <div
           className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-1 sm:hidden"
@@ -82,7 +85,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-light-outline-variant/40 dark:divide-dark-border/60 -mx-1 px-1">
+        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar divide-y divide-light-outline-variant/40 dark:divide-dark-border/60 -mx-1 px-1">
           {filtered.map((cur) => {
             const active = cur.code === selectedCode;
             return (

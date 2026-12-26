@@ -5,6 +5,7 @@ import {
   openUpdateDownloadUrl,
   type UpdateCheckResult,
 } from '../utils/updateChecker';
+import { useScrollLock } from '../utils/useScrollLock';
 import { AppIcon } from './AppIcon';
 
 interface UpdateModalProps {
@@ -18,7 +19,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   lang,
   onDismiss,
 }) => {
-  if (!update || update.status !== 'update-available' || !update.latestVersion) {
+  const isVisible = Boolean(
+    update && update.status === 'update-available' && update.latestVersion
+  );
+  useScrollLock(isVisible);
+
+  if (!isVisible || !update || !update.latestVersion) {
     return null;
   }
 
@@ -34,14 +40,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-[2px] animate-backdrop-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"
       onClick={() => onDismiss(true)}
     >
       <div
-        className="w-full max-w-sm rounded-3xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/60 dark:border-dark-border shadow-2xl p-5 flex flex-col gap-4 animate-popover-enter"
+        className="w-full max-w-sm rounded-3xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/60 dark:border-dark-border shadow-2xl p-5 flex flex-col gap-4 animate-popover-enter overscroll-contain touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -94,7 +100,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         </div>
 
         {/* Release Notes */}
-        <div className="rounded-2xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border p-3.5 max-h-48 overflow-y-auto">
+        <div className="rounded-2xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border p-3.5 max-h-48 overflow-y-auto overscroll-contain touch-pan-y">
           <p className="font-label text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
             {t.updateNotesLabel}
           </p>

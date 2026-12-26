@@ -1,37 +1,52 @@
 import React, { useMemo, useState } from 'react';
 import type {
+  BillingCycle,
+  Category,
   CycleFilter,
   Language,
   PaidRecords,
   SubscriptionItem,
   ThemeMode,
+  UpcomingSortBy,
 } from '../types';
 import {
   buildCalendarGrid,
   calculateHeroMetrics,
+  getActivePrepaidEntries,
+  getEffectiveEndDate,
+  getEffectiveStartDate,
   getItemDisplayAmount,
   getMonthOccurrences,
+  getPrepaidDaysRemaining,
   getUpcomingEntries,
+  isInstallmentCycle,
   isItemActive,
+  isItemCompleted,
   type MonthOccurrence,
+  type UpcomingBucket,
+  type UpcomingEntry,
 } from '../utils/calculations';
 import { hapticLight } from '../utils/haptics';
 import {
   formatDayMonth,
+  formatFullDate,
   formatMoney,
   getCycleLabel,
+  getDefaultCategoryName,
   getMonthName,
   getMonthNames,
   getTranslations,
   getWeekdayLabels,
   isRtlLanguage,
 } from '../utils/i18n';
+import { formatCountdownLabel } from '../utils/widgetBridge';
 import { AppIcon } from './AppIcon';
 import { BrandLogo } from './BrandLogo';
 import { PausedSection } from './PausedSection';
 
 interface HomeCalendarScreenProps {
   items: SubscriptionItem[];
+  categories: Category[];
   paidRecords: PaidRecords;
   lang: Language;
   currency: string;
@@ -41,6 +56,7 @@ interface HomeCalendarScreenProps {
   theme: ThemeMode;
   onQuickToggleTheme: () => void;
   onEditItem: (item: SubscriptionItem) => void;
+  onRenewItem: (item: SubscriptionItem) => void;
   onTogglePaid: (itemId: string, year: number, month0: number) => void;
   onTogglePause: (itemId: string) => void;
   onAddClick?: () => void;
@@ -50,8 +66,22 @@ interface HomeCalendarScreenProps {
 
 const SPIRAL_RINGS = Array.from({ length: 10 }, (_, i) => i);
 
+function getCycleBadgeClass(cycle: BillingCycle): string {
+  if (cycle === 'yearly' || cycle === 'quarterly' || cycle === 'semi_annual') {
+    return 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky';
+  }
+  if (cycle === 'prepaid') {
+    return 'bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter';
+  }
+  if (isInstallmentCycle(cycle)) {
+    return 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach';
+  }
+  return 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant';
+}
+
 export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   items,
+  categories,
   paidRecords,
   lang,
   currency,
@@ -61,6 +91,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   theme,
   onQuickToggleTheme,
   onEditItem,
+  onRenewItem,
   onTogglePaid,
   onTogglePause,
   onAddClick,
@@ -74,11 +105,35 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   const [viewMonth0, setViewMonth0] = useState(now.getMonth());
   const [cycleFilter, setCycleFilter] = useState<CycleFilter>('all');
   const setSelectedDay = onSelectDay;
-  const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
+  const [sortBy, setSortBy] = useState<UpcomingSortBy>('date');
+  const [showSortMenu, setShowSortMenu] = useState(false);
   const [hidePaid, setHidePaid] = useState(false);
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categories) {
+      map.set(cat.id, getDefaultCategoryName(cat.id, cat.nameAr, cat.nameEn, lang));
+    }
+    return map;
+  }, [categories, lang]);
+
+  const sortOptions = useMemo(
+    (): { id: UpcomingSortBy; label: string; icon: string }[] => [
+      { id: 'date', label: t.byDate, icon: 'calendar_today' },
+      { id: 'amount_desc', label: t.byAmount, icon: 'arrow_downward' },
+      { id: 'amount_asc', label: t.byAmountAsc, icon: 'arrow_upward' },
+      { id: 'name_asc', label: t.byName, icon: 'sort_by_alpha' },
+      { id: 'category', label: t.byCategory, icon: 'grid_view' },
+      { id: 'cycle', label: t.byCycle, icon: 'event_repeat' },
+    ],
+    [t]
+  );
+
+  const activeSortOption =
+    sortOptions.find((opt) => opt.id === sortBy) || sortOptions[0];
 
   const occurrences = useMemo(
     () =>
@@ -110,6 +165,28 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
     [occurrences, currency, usdToSarRate, customRates]
   );
 
+  const activePrepaidEntries = useMemo(
+    () =>
+      cycleFilter === 'prepaid'
+        ? getActivePrepaidEntries(items)
+        : cycleFilter === 'all'
+        ? getActivePrepaidEntries(items, viewYear, viewMonth0)
+        : [],
+    [items, cycleFilter, viewYear, viewMonth0]
+  );
+
+  const prepaidUpfrontTotal = useMemo(
+    () =>
+      activePrepaidEntries.reduce(
+        (sum, entry) =>
+          sum +
+          getItemDisplayAmount(entry.item, currency, usdToSarRate, customRates)
+            .convertedAmount,
+        0
+      ),
+    [activePrepaidEntries, currency, usdToSarRate, customRates]
+  );
+
   const calendarCells = useMemo(
     () => buildCalendarGrid(viewYear, viewMonth0, weekStartsOnSunday),
     [viewYear, viewMonth0, weekStartsOnSunday]
@@ -127,7 +204,8 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
         hidePaid,
         currency,
         usdToSarRate,
-        customRates
+        customRates,
+        categoryNameMap
       ),
     [
       items,
@@ -140,10 +218,12 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
       currency,
       usdToSarRate,
       customRates,
+      categoryNameMap,
     ]
   );
 
-  const pausedItems = useMemo(() => items.filter((it) => !isItemActive(it)), [items]);
+  // Inactive items: paused, expired prepaid passes, and completed installment plans
+  const archivedItems = useMemo(() => items.filter((it) => !isItemActive(it)), [items]);
 
   const weekdays = useMemo(
     () => getWeekdayLabels(lang, weekStartsOnSunday),
@@ -154,7 +234,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   const selectedDayItems = selectedDay !== null ? occurrencesByDay.get(selectedDay) || [] : [];
   const selectedDayTotal = selectedDayItems.reduce(
     (sum, o) =>
-      sum + getItemDisplayAmount(o.item, currency, usdToSarRate, customRates).convertedAmount,
+      o.isPrepaidExpiry
+        ? sum
+        : sum + getItemDisplayAmount(o.item, currency, usdToSarRate, customRates).convertedAmount,
     0
   );
 
@@ -189,7 +271,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   };
 
   const heroSubtitle =
-    hero.totalCount > 0 && hero.remainingAmount === 0
+    cycleFilter === 'prepaid'
+      ? t.remainingPrepaid
+      : hero.totalCount > 0 && hero.remainingAmount === 0
       ? t.allPaidThisMonth
       : cycleFilter === 'monthly'
       ? t.remainingMonthly
@@ -202,6 +286,184 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
   const themeIcon =
     theme === 'dark' ? 'light_mode' : theme === 'light' ? 'dark_mode' : 'contrast';
+
+  // Determine if we should show clean visual bucket headers (when sorted by date)
+  const groupedByBucket = useMemo(() => {
+    if (sortBy !== 'date') return null;
+    const groups: { bucket: UpcomingBucket; label: string; entries: UpcomingEntry[] }[] = [];
+    const upcomingList = upcomingEntries.filter((e) => e.bucket === 'upcoming');
+    const overdueList = upcomingEntries.filter((e) => e.bucket === 'overdue');
+    const paidList = upcomingEntries.filter((e) => e.bucket === 'paid');
+
+    if (upcomingList.length > 0) {
+      groups.push({ bucket: 'upcoming', label: t.upcomingNextGroup, entries: upcomingList });
+    }
+    if (overdueList.length > 0) {
+      groups.push({ bucket: 'overdue', label: t.overdueGroup, entries: overdueList });
+    }
+    if (paidList.length > 0) {
+      groups.push({ bucket: 'paid', label: t.paidGroup, entries: paidList });
+    }
+    return groups;
+  }, [sortBy, upcomingEntries, t]);
+
+  const renderBillRow = (entry: UpcomingEntry) => {
+    const { item, nextYear, nextMonth0, nextDay, daysUntil, isPaid, isOverdue, installmentNumber } =
+      entry;
+    const amountInfo = getItemDisplayAmount(item, currency, usdToSarRate, customRates);
+    const isExpanded = expandedRowId === item.id;
+    const completedInst = isItemCompleted(item);
+
+    return (
+      <div key={item.id} className="flex flex-col">
+        <div className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl transition-colors">
+          <button
+            type="button"
+            onClick={() => onEditItem(item)}
+            className="flex items-center gap-3 min-w-0 flex-1 text-start"
+          >
+            <BrandLogo
+              name={item.name}
+              website={item.website}
+              logoMode={item.logoMode}
+              brandColor={item.brandColor}
+              brandTextColor={item.brandTextColor}
+              brandShort={item.brandShort}
+              customBadge={item.customBadge}
+              size="md"
+              className={isPaid ? 'opacity-60' : ''}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <p
+                  className={`font-title text-title-md truncate ${
+                    isPaid
+                      ? 'line-through text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      : 'text-light-on-surface dark:text-dark-on-surface'
+                  }`}
+                >
+                  {item.name}
+                </p>
+                <span
+                  className={`px-2 py-0.5 rounded-full font-label text-[10px] font-semibold ${getCycleBadgeClass(
+                    item.cycle
+                  )}`}
+                >
+                  {getCycleLabel(item.cycle, lang)}
+                </span>
+                {isOverdue && (
+                  <span className="px-2 py-0.5 rounded-full bg-coral/15 text-coral dark:bg-dark-coral/40 dark:text-[#FF9E9B] font-label text-[10px] font-semibold">
+                    {t.overdueBadge}
+                  </span>
+                )}
+                {completedInst && (
+                  <span className="px-2 py-0.5 rounded-full accent-pill font-label text-[10px] font-semibold">
+                    {t.completedBadge}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {formatDayMonth(nextYear, nextMonth0, nextDay, lang, true)}
+                </p>
+                {!isPaid && !isOverdue && isViewingTodayMonth && (
+                  <span className="px-1.5 py-0 rounded-full accent-pill font-label text-[10px] font-semibold">
+                    {formatCountdownLabel(daysUntil, lang)}
+                  </span>
+                )}
+                {isInstallmentCycle(item.cycle) &&
+                  item.totalInstallments &&
+                  item.totalInstallments > 0 && (
+                    <span className="px-1.5 py-0 rounded-full bg-peach/55 dark:bg-dark-peach text-on-peach dark:text-dark-on-peach font-label text-[10px] tabular-nums">
+                      {t.installmentProgress(
+                        installmentNumber ?? (item.paidInstallments || 0),
+                        item.totalInstallments
+                      )}
+                    </span>
+                  )}
+                {item.paymentMethod && (
+                  <span className="px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {item.paymentMethod}
+                  </span>
+                )}
+              </div>
+            </div>
+          </button>
+
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <div className="flex items-center gap-1.5">
+              {item.notes && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedRowId((cur) => (cur === item.id ? null : item.id))
+                  }
+                  aria-label={t.notesLabel}
+                  aria-expanded={isExpanded}
+                  className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
+                    isExpanded
+                      ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  <AppIcon name="sticky_note_2" size={14} />
+                </button>
+              )}
+              <span
+                className={`font-title font-num text-title-md tabular-nums ${
+                  isPaid
+                    ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant line-through'
+                    : 'text-light-on-surface dark:text-dark-on-surface'
+                }`}
+              >
+                {formatMoney(amountInfo.convertedAmount, currency, lang)}
+              </span>
+            </div>
+
+            {amountInfo.isConverted && (
+              <span className="font-num text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums -mt-0.5">
+                {formatMoney(
+                  amountInfo.originalAmount,
+                  amountInfo.originalCurrency,
+                  lang
+                )}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                hapticLight();
+                onTogglePaid(item.id, nextYear, nextMonth0);
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
+                isPaid
+                  ? 'accent-pill'
+                  : isOverdue
+                  ? 'bg-coral/10 text-coral dark:bg-dark-coral/35 dark:text-[#FF9E9B] border border-coral/30 dark:border-[#FF9E9B]/30'
+                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
+              }`}
+            >
+              <AppIcon
+                name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
+                size={13}
+              />
+              <span>{isPaid ? t.paid : t.markPaid}</span>
+            </button>
+          </div>
+        </div>
+
+        {isExpanded && item.notes && (
+          <div className="animate-popover-enter mx-3 mb-2.5 px-3 py-2 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/60 dark:border-dark-border">
+            <p className="font-body text-[12px] leading-[18px] text-light-on-surface dark:text-dark-on-surface">
+              {item.notes}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen max-w-md mx-auto px-5 pt-safe-top pb-safe-nav flex flex-col gap-5">
@@ -253,33 +515,50 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
       {/* Expandable Filter Options Strip */}
       {showFiltersPanel && (
-        <div className="animate-popover-enter -mt-2 flex flex-wrap items-center justify-center gap-2 p-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-sm">
-          <button
-            type="button"
-            onClick={() => {
-              hapticLight();
-              setHidePaid((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${
-              hidePaid
-                ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
-                : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface'
-            }`}
-          >
-            <AppIcon name={hidePaid ? 'visibility_off' : 'check_circle'} size={15} />
-            {hidePaid ? t.showPaid : t.hidePaid}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              hapticLight();
-              setSortBy((s) => (s === 'date' ? 'amount' : 'date'));
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm"
-          >
-            <AppIcon name="swap_vert" size={15} />
-            {sortBy === 'date' ? t.byDate : t.byAmount}
-          </button>
+        <div className="animate-popover-enter -mt-2 flex flex-col gap-2.5 p-3 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-label text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {t.sortByLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticLight();
+                setHidePaid((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
+                hidePaid
+                  ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface'
+              }`}
+            >
+              <AppIcon name={hidePaid ? 'visibility_off' : 'check_circle'} size={14} />
+              {hidePaid ? t.showPaid : t.hidePaid}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {sortOptions.map((opt) => {
+              const active = sortBy === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    hapticLight();
+                    setSortBy(opt.id);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full font-label text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                      : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  <AppIcon name={opt.icon} size={13} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -287,12 +566,14 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
       <section className="flex flex-col items-center text-center gap-2">
         <div>
           <p className="font-display font-num text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
-            {formatMoney(hero.remainingAmount, currency, lang)}
+            {cycleFilter === 'prepaid'
+              ? formatMoney(prepaidUpfrontTotal, currency, lang)
+              : formatMoney(hero.remainingAmount, currency, lang)}
           </p>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
             {heroSubtitle}
           </p>
-          {hero.paidCount > 0 && (
+          {cycleFilter !== 'prepaid' && hero.paidCount > 0 && (
             <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-0.5 rounded-full accent-pill font-label text-[11px] font-semibold tabular-nums">
               <AppIcon name="check_circle" size={14} />
               <span>
@@ -306,7 +587,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
         </div>
 
         {/* Billing Cycle Filter Segmented Pill */}
-        <div className="mt-1">
+        <div className="mt-1 max-w-full overflow-x-auto no-scrollbar">
           <div
             role="tablist"
             aria-label={t.billingCycle}
@@ -317,6 +598,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 { id: 'all', label: t.filterAll },
                 { id: 'monthly', label: t.filterMonthly },
                 { id: 'yearly', label: t.filterYearly },
+                { id: 'prepaid', label: t.filterPrepaid },
               ] as const
             ).map((tab) => {
               const active = cycleFilter === tab.id;
@@ -331,7 +613,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     setCycleFilter(tab.id);
                     setSelectedDay(null);
                   }}
-                  className={`px-4 py-1.5 rounded-full transition-all duration-state-change ${
+                  className={`px-3.5 py-1.5 rounded-full transition-all duration-state-change whitespace-nowrap ${
                     active
                       ? 'bg-light-surface-container-lowest dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -347,7 +629,6 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
       {/* Tactile Spiral-Bound Calendar Card */}
       <section className="relative pt-3">
-        {/* Realistic Spiral Rings */}
         <div
           className="absolute top-0 left-5 right-5 z-20 flex items-center justify-between pointer-events-none"
           aria-hidden="true"
@@ -360,7 +641,6 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
           ))}
         </div>
 
-        {/* Calendar Card */}
         <article className="relative rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card pt-7 pb-5 px-3.5 shadow-rema-card dark:shadow-rema-card-dark border border-light-outline-variant/60 dark:border-dark-border transition-colors duration-200">
           {/* Month / Year Header */}
           <header className="flex items-center justify-between mb-4 px-1">
@@ -477,9 +757,11 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   {formatDayMonth(viewYear, viewMonth0, selectedDay, lang)}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="font-title font-num text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                    {formatMoney(selectedDayTotal, currency, lang)}
-                  </span>
+                  {selectedDayTotal > 0 && (
+                    <span className="font-title font-num text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                      {formatMoney(selectedDayTotal, currency, lang)}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSelectedDay(null)}
@@ -492,13 +774,14 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
               </div>
 
               <ul className="flex flex-col gap-2.5">
-                {selectedDayItems.map(({ item, isPaid }) => {
+                {selectedDayItems.map(({ item, isPaid, isPrepaidExpiry }) => {
                   const amountInfo = getItemDisplayAmount(
                     item,
                     currency,
                     usdToSarRate,
                     customRates
                   );
+                  const prepaidDays = isPrepaidExpiry ? getPrepaidDaysRemaining(item) : 0;
                   return (
                     <li
                       key={item.id}
@@ -524,62 +807,74 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                             <div className="flex items-center gap-1.5">
                               <p
                                 className={`font-body text-body-md truncate ${
-                                  isPaid
+                                  !isPrepaidExpiry && isPaid
                                     ? 'line-through text-light-on-surface-variant dark:text-dark-on-surface-variant'
                                     : 'text-light-on-surface dark:text-dark-on-surface'
                                 }`}
                               >
                                 {item.name}
                               </p>
-                              {item.notes && (
-                                <AppIcon
-                                  name="sticky_note_2"
-                                  size={13}
-                                  className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                                />
+                              {isPrepaidExpiry && (
+                                <span className="px-1.5 py-0 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-label text-[9px] font-semibold">
+                                  {t.cyclePrepaid}
+                                </span>
                               )}
                             </div>
-                            {item.paymentMethod && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-high font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                {item.paymentMethod}
+                            {isPrepaidExpiry ? (
+                              <span className="block mt-0.5 font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                                {t.paidUpfrontBadge(
+                                  formatMoney(amountInfo.convertedAmount, currency, lang)
+                                )}{' '}
+                                •{' '}
+                                {prepaidDays <= 0
+                                  ? t.expiresTodayLabel
+                                  : t.daysLeftLabel(prepaidDays)}
                               </span>
+                            ) : (
+                              item.paymentMethod && (
+                                <span className="inline-block mt-0.5 px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-high font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  {item.paymentMethod}
+                                </span>
+                              )
                             )}
                           </div>
                         </button>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-end">
-                            <span className="block font-num text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                              {formatMoney(amountInfo.convertedAmount, currency, lang)}
-                            </span>
-                            {amountInfo.isConverted && (
-                              <span className="block font-num text-[10px] text-light-outline dark:text-dark-on-surface-variant/75 tabular-nums">
-                                {formatMoney(
-                                  amountInfo.originalAmount,
-                                  amountInfo.originalCurrency,
-                                  lang
-                                )}
+                        {!isPrepaidExpiry && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-end">
+                              <span className="block font-num text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                                {formatMoney(amountInfo.convertedAmount, currency, lang)}
                               </span>
-                            )}
-                          </div>
+                              {amountInfo.isConverted && (
+                                <span className="block font-num text-[10px] text-light-outline dark:text-dark-on-surface-variant/75 tabular-nums">
+                                  {formatMoney(
+                                    amountInfo.originalAmount,
+                                    amountInfo.originalCurrency,
+                                    lang
+                                  )}
+                                </span>
+                              )}
+                            </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              hapticLight();
-                              onTogglePaid(item.id, viewYear, viewMonth0);
-                            }}
-                            title={isPaid ? t.paid : t.markPaid}
-                            aria-label={isPaid ? t.paid : t.markPaid}
-                            className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
-                              isPaid
-                                ? 'accent-pill'
-                                : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
-                            }`}
-                          >
-                            <AppIcon name="check" size={14} strokeWidth={2.5} />
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                hapticLight();
+                                onTogglePaid(item.id, viewYear, viewMonth0);
+                              }}
+                              title={isPaid ? t.paid : t.markPaid}
+                              aria-label={isPaid ? t.paid : t.markPaid}
+                              className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
+                                isPaid
+                                  ? 'accent-pill'
+                                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
+                              }`}
+                            >
+                              <AppIcon name="check" size={14} strokeWidth={2.5} />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {item.notes && (
@@ -602,7 +897,10 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 : [];
               const hasRenewals = dayOccs.length > 0;
               const isSelected = cell.isCurrentMonth && selectedDay === cell.day;
-              const allPaid = hasRenewals && dayOccs.every((o) => o.isPaid);
+              const onlyPrepaid = hasRenewals && dayOccs.every((o) => o.isPrepaidExpiry);
+              const billableOccs = dayOccs.filter((o) => !o.isPrepaidExpiry);
+              const allBillablePaid =
+                billableOccs.length > 0 && billableOccs.every((o) => o.isPaid);
               const primary = dayOccs[0]?.item;
               const extraCount = dayOccs.length - 1;
 
@@ -645,7 +943,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     aria-label={`${cell.day}: ${dayOccs.map((d) => d.item.name).join(', ')}`}
                   >
                     <div
-                      className={`relative inline-flex ${allPaid ? 'opacity-60' : ''} ${
+                      className={`relative inline-flex ${
+                        allBillablePaid && !onlyPrepaid ? 'opacity-60' : ''
+                      } ${
                         cell.isToday
                           ? 'ring-2 ring-light-primary dark:ring-[#F7F7F5] ring-offset-1 dark:ring-offset-dark-card rounded-sm'
                           : ''
@@ -668,7 +968,13 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                         </span>
                       )}
 
-                      {allPaid && extraCount === 0 && (
+                      {onlyPrepaid && extraCount === 0 && (
+                        <span className="absolute -top-1 -start-1 w-4 h-4 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter inline-flex items-center justify-center border border-light-surface-container-lowest dark:border-dark-card">
+                          <AppIcon name="hourglass_top" size={9} strokeWidth={2.6} />
+                        </span>
+                      )}
+
+                      {!onlyPrepaid && allBillablePaid && extraCount === 0 && (
                         <span className="absolute -top-1 -start-1 w-3.5 h-3.5 rounded-full accent-pill inline-flex items-center justify-center border border-light-surface-container-lowest dark:border-dark-card">
                           <AppIcon name="check" size={9} strokeWidth={3} />
                         </span>
@@ -700,79 +1006,180 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
         </article>
       </section>
 
-      {/* Upcoming Section */}
-      <section className="flex flex-col gap-3">
-        <header className="flex items-center justify-between">
-          <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-            {t.upcoming}
-          </h2>
-          <button
-            type="button"
-            onClick={() => {
-              hapticLight();
-              setSortBy((s) => (s === 'date' ? 'amount' : 'date'));
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
-          >
-            <span>{sortBy === 'date' ? t.byDate : t.byAmount}</span>
-            <AppIcon name="swap_vert" size={14} />
-          </button>
-        </header>
+      {/* Upcoming / Monthly Bills Section */}
+      {cycleFilter !== 'prepaid' && (
+        <section className="flex flex-col gap-3">
+          <header className="flex items-center justify-between gap-2">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              {t.upcoming}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                hapticLight();
+                setShowSortMenu((v) => !v);
+              }}
+              aria-expanded={showSortMenu}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-label text-label-sm transition-colors ${
+                showSortMenu || sortBy !== 'date'
+                  ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-[#F7F7F5] dark:text-[#141413] dark:border-[#F7F7F5]'
+                  : 'bg-light-surface-container-lowest dark:bg-dark-card border-light-outline-variant dark:border-dark-border text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
+            >
+              <AppIcon name={activeSortOption.icon} size={14} />
+              <span>{activeSortOption.label}</span>
+              <AppIcon
+                name="expand_more"
+                size={14}
+                className={`transition-transform ${showSortMenu ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </header>
 
-        {upcomingEntries.length === 0 ? (
-          items.length === 0 ? (
-            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2.5">
-              <span className="w-12 h-12 rounded-2xl accent-pill inline-flex items-center justify-center mb-1">
-                <AppIcon name="receipt_long" size={22} />
-              </span>
-              <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                {t.emptySubscriptionsTitle}
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-[240px]">
-                {t.emptySubscriptionsDesc}
-              </p>
-              {onAddClick && (
-                <button
-                  type="button"
-                  onClick={onAddClick}
-                  className="mt-2 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-md shadow-sm active:scale-95 transition-transform"
+          {showSortMenu && (
+            <div className="animate-popover-enter grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-sm">
+              {sortOptions.map((opt) => {
+                const active = sortBy === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      hapticLight();
+                      setSortBy(opt.id);
+                      setShowSortMenu(false);
+                    }}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl font-label text-[12px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] shadow-xs'
+                        : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-card-high'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <AppIcon name={opt.icon} size={14} />
+                      <span className="truncate">{opt.label}</span>
+                    </span>
+                    {active && <AppIcon name="check" size={14} strokeWidth={2.5} />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {upcomingEntries.length === 0 ? (
+            items.length === 0 ? (
+              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2.5">
+                <span className="w-12 h-12 rounded-2xl accent-pill inline-flex items-center justify-center mb-1">
+                  <AppIcon name="receipt_long" size={22} />
+                </span>
+                <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  {t.emptySubscriptionsTitle}
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-[240px]">
+                  {t.emptySubscriptionsDesc}
+                </p>
+                {onAddClick && (
+                  <button
+                    type="button"
+                    onClick={onAddClick}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-md shadow-sm active:scale-95 transition-transform"
+                  >
+                    <AppIcon name="add" size={17} strokeWidth={2.4} />
+                    <span>{t.addFirstSubscription}</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2">
+                <AppIcon
+                  name="event_available"
+                  size={26}
+                  className="text-light-outline dark:text-dark-on-surface-variant"
+                />
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {t.noUpcoming}
+                </p>
+              </div>
+            )
+          ) : groupedByBucket && groupedByBucket.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              {groupedByBucket.map((group) => (
+                <div
+                  key={group.bucket}
+                  className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col"
                 >
-                  <AppIcon name="add" size={17} strokeWidth={2.4} />
-                  <span>{t.addFirstSubscription}</span>
-                </button>
-              )}
+                  {(groupedByBucket.length > 1 || group.bucket === 'overdue') && (
+                    <div className="flex items-center justify-between px-3 pt-1.5 pb-1">
+                      <span
+                        className={`font-label text-[11px] font-bold tracking-tight ${
+                          group.bucket === 'overdue'
+                            ? 'text-coral dark:text-[#FF9E9B]'
+                            : group.bucket === 'paid'
+                            ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                            : 'text-light-on-surface dark:text-dark-on-surface'
+                        }`}
+                      >
+                        {group.label}
+                      </span>
+                      <span className="font-num text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        {group.entries.length}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+                    {group.entries.map(renderBillRow)}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
-            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2">
-              <AppIcon
-                name="event_available"
-                size={26}
-                className="text-light-outline dark:text-dark-on-surface-variant"
-              />
+            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+              {upcomingEntries.map(renderBillRow)}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Prepaid Passes Reference Section (Paid Upfront — Zero Monthly Due Pollution) */}
+      {(activePrepaidEntries.length > 0 || cycleFilter === 'prepaid') && (
+        <section className="flex flex-col gap-2.5">
+          <header className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                {t.prepaidSectionTitle}
+              </h2>
+              <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {t.prepaidReferenceSubtitle}
+              </p>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-num text-[11px] font-bold tabular-nums">
+              {activePrepaidEntries.length}
+            </span>
+          </header>
+
+          {activePrepaidEntries.length === 0 ? (
+            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm">
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {t.noUpcoming}
               </p>
             </div>
-          )
-        ) : (
-          <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
-            {upcomingEntries.map(({ item, nextYear, nextMonth0, nextDay, isPaid }) => {
-              const amountInfo = getItemDisplayAmount(
-                item,
-                currency,
-                usdToSarRate,
-                customRates
-              );
-              const isExpanded = expandedRowId === item.id;
-
-              return (
-                <div key={item.id} className="flex flex-col">
-                  <div className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl transition-colors">
-                    <button
-                      type="button"
-                      onClick={() => onEditItem(item)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-start"
-                    >
+          ) : (
+            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+              {activePrepaidEntries.map(({ item, startDate, endDate, daysRemaining }) => {
+                const amountInfo = getItemDisplayAmount(
+                  item,
+                  currency,
+                  usdToSarRate,
+                  customRates
+                );
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onEditItem(item)}
+                    className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl transition-colors text-start"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <BrandLogo
                         name={item.name}
                         website={item.website}
@@ -782,76 +1189,38 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                         brandShort={item.brandShort}
                         customBadge={item.customBadge}
                         size="md"
-                        className={isPaid ? 'opacity-60' : ''}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <p
-                            className={`font-title text-title-md truncate ${
-                              isPaid
-                                ? 'line-through text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                                : 'text-light-on-surface dark:text-dark-on-surface'
-                            }`}
-                          >
+                          <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                             {item.name}
                           </p>
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-label text-[10px] font-semibold ${
-                              item.cycle === 'yearly'
-                                ? 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky'
-                                : item.cycle === 'debt'
-                                ? 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach'
-                                : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                            }`}
-                          >
-                            {getCycleLabel(item.cycle, lang)}
+                          <span className="px-2 py-0.5 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-label text-[10px] font-semibold">
+                            {t.cyclePrepaid}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {formatDayMonth(nextYear, nextMonth0, nextDay, lang, true)}
-                          </p>
-                          {item.paymentMethod && (
-                            <span className="px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                              {item.paymentMethod}
-                            </span>
-                          )}
-                        </div>
+                        <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums">
+                          {t.expiresOnLabel(formatFullDate(endDate || getEffectiveEndDate(item) || '', lang))} •{' '}
+                          <strong className="text-light-on-surface dark:text-dark-on-surface">
+                            {daysRemaining <= 0
+                              ? t.expiresTodayLabel
+                              : t.daysLeftLabel(daysRemaining)}
+                          </strong>
+                        </p>
+                        <p className="font-label text-[10px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 mt-0.5 tabular-nums">
+                          {t.purchasedOnLabel(formatFullDate(startDate || getEffectiveStartDate(item), lang))}
+                        </p>
                       </div>
-                    </button>
+                    </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <div className="flex items-center gap-1.5">
-                        {item.notes && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedRowId((cur) => (cur === item.id ? null : item.id))
-                            }
-                            aria-label={t.notesLabel}
-                            aria-expanded={isExpanded}
-                            className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
-                              isExpanded
-                                ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
-                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                            }`}
-                          >
-                            <AppIcon name="sticky_note_2" size={14} />
-                          </button>
+                      <span className="px-2.5 py-1 rounded-full accent-pill font-label font-num text-[11px] font-bold tabular-nums">
+                        {t.paidUpfrontBadge(
+                          formatMoney(amountInfo.convertedAmount, currency, lang)
                         )}
-                        <span
-                          className={`font-title font-num text-title-md tabular-nums ${
-                            isPaid
-                              ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant line-through'
-                              : 'text-light-on-surface dark:text-dark-on-surface'
-                          }`}
-                        >
-                          {formatMoney(amountInfo.convertedAmount, currency, lang)}
-                        </span>
-                      </div>
-
+                      </span>
                       {amountInfo.isConverted && (
-                        <span className="font-num text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums -mt-0.5">
+                        <span className="font-num text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                           {formatMoney(
                             amountInfo.originalAmount,
                             amountInfo.originalCurrency,
@@ -859,51 +1228,26 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                           )}
                         </span>
                       )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hapticLight();
-                          onTogglePaid(item.id, nextYear, nextMonth0);
-                        }}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
-                          isPaid
-                            ? 'accent-pill'
-                            : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
-                        }`}
-                      >
-                        <AppIcon
-                          name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
-                          size={13}
-                        />
-                        <span>{isPaid ? t.paid : t.markPaid}</span>
-                      </button>
                     </div>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-                  {isExpanded && item.notes && (
-                    <div className="animate-popover-enter mx-3 mb-2.5 px-3 py-2 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/60 dark:border-dark-border">
-                      <p className="font-body text-[12px] leading-[18px] text-light-on-surface dark:text-dark-on-surface">
-                        {item.notes}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <PausedSection
-          items={pausedItems}
-          lang={lang}
-          currency={currency}
-          usdToSarRate={usdToSarRate}
-          customRates={customRates}
-          onEditItem={onEditItem}
-          onResumeItem={onTogglePause}
-        />
-      </section>
+      {/* Paused, Completed & Expired Section */}
+      <PausedSection
+        items={archivedItems}
+        lang={lang}
+        currency={currency}
+        usdToSarRate={usdToSarRate}
+        customRates={customRates}
+        onEditItem={onEditItem}
+        onResumeItem={onTogglePause}
+        onRenewItem={onRenewItem}
+      />
     </div>
   );
 };

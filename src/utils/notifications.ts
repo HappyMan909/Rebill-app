@@ -17,9 +17,15 @@ import {
   type ChannelDescriptor,
 } from './audioManager';
 import {
+  compareYearMonth,
+  getEffectiveEndDate,
+  getEffectiveStartDate,
   getItemDisplayAmount,
+  getOccurrenceDayInMonth,
   isItemActive,
+  isItemExpired,
   isItemPaidInMonth,
+  isPrepaidCycle,
   parseIsoDate,
 } from './calculations';
 import { formatMoney, getTranslations } from './i18n';
@@ -195,50 +201,71 @@ function parseTimeString(timeStr: string): { hour: number; minute: number } {
   return { hour, minute };
 }
 
-function computeNextReminderFireDate(
+export function computeNextReminderFireDate(
   item: SubscriptionItem,
   paidRecords: PaidRecords,
   daysBefore: number,
   hour: number,
-  minute: number
+  minute: number,
+  now: Date = new Date()
 ): { fireDate: Date; isDueOrOverdue: boolean } | null {
-  const now = new Date();
+  if (!isItemActive(item, now)) return null;
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const { year: anchorY, month0: anchorM0, day: anchorDay } = parseIsoDate(item.renewalDate);
 
-  let y = now.getFullYear();
-  let m0 = item.cycle === 'yearly' ? anchorM0 : now.getMonth();
-
-  if (anchorY > y || (anchorY === y && anchorM0 > now.getMonth())) {
-    y = anchorY;
-    m0 = anchorM0;
+  // Prepaid passes: schedule ONLY relative to endDate (before expiration), NEVER monthly!
+  if (isPrepaidCycle(item.cycle)) {
+    if (isItemExpired(item, now)) return null;
+    const endIso = getEffectiveEndDate(item);
+    if (!endIso) return null;
+    const end = parseIsoDate(endIso);
+    const expiryStart = new Date(end.year, end.month0, end.day).getTime();
+    const fireDate = new Date(end.year, end.month0, end.day - daysBefore, hour, minute, 0, 0);
+    if (fireDate.getTime() > now.getTime() + 10000) {
+      return {
+        fireDate,
+        isDueOrOverdue: daysBefore === 0 || expiryStart <= todayStart,
+      };
+    }
+    return null;
   }
 
-  // Try up to 14 cycles ahead to find the next future unpaid occurrence
-  for (let attempt = 0; attempt < 14; attempt++) {
-    const lastDay = new Date(y, m0 + 1, 0).getDate();
-    const clampedDay = Math.min(anchorDay, lastDay);
-    const paid = isItemPaidInMonth(paidRecords, item.id, y, m0);
+  const start = parseIsoDate(getEffectiveStartDate(item));
+  const endIso = getEffectiveEndDate(item);
+  const end = endIso ? parseIsoDate(endIso) : null;
 
-    if (!paid) {
-      const dueDateStart = new Date(y, m0, clampedDay).getTime();
-      const fireDate = new Date(y, m0, clampedDay - daysBefore, hour, minute, 0, 0);
-      if (fireDate.getTime() > now.getTime() + 10000) {
-        return {
-          fireDate,
-          isDueOrOverdue: daysBefore === 0 || dueDateStart <= todayStart,
-        };
+  // Start scanning from whichever is later: current month or item's startDate month
+  let y = now.getFullYear();
+  let m0 = now.getMonth();
+  if (compareYearMonth(start.year, start.month0, y, m0) > 0) {
+    y = start.year;
+    m0 = start.month0;
+  }
+
+  // Scan up to 24 months ahead to cover monthly, quarterly, semi_annual, yearly, and installments
+  for (let attempt = 0; attempt < 24; attempt++) {
+    if (end && compareYearMonth(y, m0, end.year, end.month0) > 0) {
+      break;
+    }
+
+    const occDay = getOccurrenceDayInMonth(item, y, m0, now);
+    if (occDay !== null) {
+      const paid = isItemPaidInMonth(paidRecords, item.id, y, m0);
+      if (!paid) {
+        const dueDateStart = new Date(y, m0, occDay).getTime();
+        const fireDate = new Date(y, m0, occDay - daysBefore, hour, minute, 0, 0);
+        if (fireDate.getTime() > now.getTime() + 10000) {
+          return {
+            fireDate,
+            isDueOrOverdue: daysBefore === 0 || dueDateStart <= todayStart,
+          };
+        }
       }
     }
 
-    if (item.cycle === 'yearly') {
+    m0 += 1;
+    if (m0 > 11) {
+      m0 = 0;
       y += 1;
-    } else {
-      m0 += 1;
-      if (m0 > 11) {
-        m0 = 0;
-        y += 1;
-      }
     }
   }
 
@@ -251,13 +278,6 @@ function buildNotificationCopy(
   settings: AppSettings
 ): { title: string; body: string } {
   const t = getTranslations(settings.language);
-  const amountInfo = getItemDisplayAmount(
-    item,
-    settings.currency,
-    settings.usdToSarRate,
-    settings.customRates
-  );
-  const formattedPrice = formatMoney(amountInfo.convertedAmount, settings.currency, settings.language);
   const timing =
     daysBefore === 0
       ? t.notifTimingToday
@@ -265,10 +285,72 @@ function buildNotificationCopy(
       ? t.notifTimingTomorrow
       : t.notifTimingInDays(daysBefore);
 
+  if (isPrepaidCycle(item.cycle)) {
+    return {
+      title: t.notifExpiryTitle,
+      body: t.notifExpiryBodyTemplate(item.name, timing),
+    };
+  }
+
+  const amountInfo = getItemDisplayAmount(
+    item,
+    settings.currency,
+    settings.usdToSarRate,
+    settings.customRates
+  );
+  const formattedPrice = formatMoney(amountInfo.convertedAmount, settings.currency, settings.language);
+
   return {
     title: daysBefore === 0 ? t.notifDueTitle : t.notifUpcomingTitle,
     body: t.notifBodyTemplate(item.name, formattedPrice, timing),
   };
+}
+
+export async function sendInstallmentCompletedNotification(
+  item: SubscriptionItem,
+  settings: AppSettings
+): Promise<void> {
+  const t = getTranslations(settings.language);
+  const title = t.notifInstallmentDoneTitle;
+  const body = t.notifInstallmentDoneBody(item.name);
+
+  if (!Capacitor.isNativePlatform()) {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body });
+      } catch {
+        // Ignore on unsupported webviews
+      }
+    }
+    return;
+  }
+
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+    const sounds = migrateSoundSettings(settings.sounds);
+    await ensureNotificationChannels(sounds, settings.language);
+    const channelId = sounds.channelIds.general;
+    const channelSound = sounds.externalSounds.general;
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: hashToNotificationId(`${item.id}::completed`),
+          title,
+          body,
+          channelId,
+          ...(channelSound !== 'none' ? { sound: `${channelSound}.ogg` } : {}),
+          smallIcon: 'ic_stat_rebill',
+          schedule: {
+            at: new Date(Date.now() + 800),
+            allowWhileIdle: true,
+          },
+        },
+      ],
+    });
+  } catch {
+    // Gracefully ignore notification errors
+  }
 }
 
 export async function cancelAllScheduledNotifications(): Promise<void> {

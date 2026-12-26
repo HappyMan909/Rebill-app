@@ -251,8 +251,15 @@ export const SpendingInsightsScreen: React.FC<SpendingInsightsScreenProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-on-mint/45 dark:bg-dark-on-mint/45" />
-                {t.yearlyAmortized} · {formatMoney(insights.yearlyAmortizedSum, currency, lang)}
+                {t.yearlyAmortized} · {formatMoney(insights.multiMonthAmortizedSum, currency, lang)}
               </span>
+              {insights.prepaidCount > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-on-mint/25 dark:bg-dark-on-mint/25" />
+                  {t.prepaidAmortizedLabel} ·{' '}
+                  {formatMoney(insights.prepaidAmortizedMonthly, currency, lang)}
+                </span>
+              )}
             </div>
           </div>
 
@@ -362,6 +369,28 @@ export const SpendingInsightsScreen: React.FC<SpendingInsightsScreenProps> = ({
           </article>
         </div>
 
+        {/* 3b. Active Prepaid Passes Summary (Paid Upfront Value + Amortized Monthly) */}
+        {insights.prepaidCount > 0 && (
+          <article className="rounded-2xl bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter p-4 shadow-sm flex items-center justify-between gap-3 border border-transparent dark:border-dark-on-butter/15">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <AppIcon name="hourglass_top" size={16} />
+                <p className="font-label text-label-md">{t.prepaidSummaryTitle}</p>
+              </div>
+              <h2 className="font-headline font-num text-headline-md tabular-nums mt-1">
+                {formatMoney(insights.prepaidTotalPaid, currency, lang)}
+              </h2>
+              <p className="font-label text-[11px] font-semibold opacity-85 mt-0.5 tabular-nums">
+                {t.prepaidPassesCount(insights.prepaidCount)} ·{' '}
+                {formatMoney(insights.prepaidAmortizedMonthly, currency, lang)} {t.perMonthShort}
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-on-butter/10 dark:bg-dark-on-butter/15 font-label text-[11px] font-semibold shrink-0">
+              {t.paid}
+            </span>
+          </article>
+        )}
+
         {/* 4. Category Breakdown with Color-Coded Bars */}
         {insights.categoryBreakdown.length > 0 && (
           <article className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-4 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-3">
@@ -460,6 +489,14 @@ export const SpendingInsightsScreen: React.FC<SpendingInsightsScreenProps> = ({
                     {entry.item.cycle === 'yearly' && (
                       <p className="font-num text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                         {formatMoney(entry.displayAmount, currency, lang)} {t.perYearShort}
+                      </p>
+                    )}
+                    {(entry.item.cycle === 'quarterly' ||
+                      entry.item.cycle === 'semi_annual' ||
+                      entry.item.cycle === 'prepaid') && (
+                      <p className="font-num text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        {formatMoney(entry.displayAmount, currency, lang)} ·{' '}
+                        {getCycleLabel(entry.item.cycle, lang)}
                       </p>
                     )}
                   </div>

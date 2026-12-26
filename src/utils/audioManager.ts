@@ -250,14 +250,14 @@ export function resolvePaidSoundEvent(params: {
       params.targetYear,
       params.targetMonth0,
       'all'
-    );
+    ).filter((o) => !o.isPrepaidExpiry);
     const occAfter = getMonthOccurrences(
       params.nextItems,
       params.nextPaid,
       params.targetYear,
       params.targetMonth0,
       'all'
-    );
+    ).filter((o) => !o.isPrepaidExpiry);
 
     const totalActive = occAfter.length;
     const unpaidBefore = occBefore.filter((o) => !o.isPaid).length;

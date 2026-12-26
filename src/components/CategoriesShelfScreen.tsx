@@ -9,19 +9,26 @@ import type {
 } from '../types';
 import {
   calculateMonthlyEquivalent,
+  getEffectiveEndDate,
+  getEffectiveStartDate,
   getItemDisplayAmount,
+  getPrepaidDaysRemaining,
+  isInstallmentCycle,
   isItemActive,
   isItemPaidInMonth,
+  isPrepaidCycle,
   parseIsoDate,
 } from '../utils/calculations';
 import { hapticLight } from '../utils/haptics';
 import {
   formatDayMonth,
+  formatFullDate,
   formatMoney,
   getCycleLabel,
   getDefaultCategoryName,
   getTranslations,
 } from '../utils/i18n';
+import { useScrollLock } from '../utils/useScrollLock';
 import { AppIcon } from './AppIcon';
 import { BrandLogo } from './BrandLogo';
 import { PausedSection } from './PausedSection';
@@ -35,6 +42,7 @@ interface CategoriesShelfScreenProps {
   usdToSarRate: number;
   customRates?: Record<string, number>;
   onEditItem: (item: SubscriptionItem) => void;
+  onRenewItem: (item: SubscriptionItem) => void;
   onAddItemInCategory: (categoryId: string) => void;
   onAddCategory: (cat: Omit<Category, 'id'>) => Category;
   onTogglePaid: (itemId: string, year: number, month0: number) => void;
@@ -67,6 +75,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
   usdToSarRate,
   customRates,
   onEditItem,
+  onRenewItem,
   onAddItemInCategory,
   onAddCategory,
   onTogglePaid,
@@ -84,6 +93,8 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddCatModal, setShowAddCatModal] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+
+  useScrollLock(showAddCatModal);
 
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState<CategoryColorKey>('sky');
@@ -348,7 +359,9 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
           <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
             {displayedItems.map((item) => {
               const { year, month0, day } = parseIsoDate(item.renewalDate);
-              const isPaid = isItemPaidInMonth(paidRecords, item.id, currentY, currentM0);
+              const isPrepaid = isPrepaidCycle(item.cycle);
+              const isInst = isInstallmentCycle(item.cycle);
+              const isPaid = !isPrepaid && isItemPaidInMonth(paidRecords, item.id, currentY, currentM0);
               const amountInfo = getItemDisplayAmount(
                 item,
                 currency,
@@ -356,13 +369,27 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                 customRates
               );
               const isExpanded = expandedRowId === item.id;
+              const prepaidDays = isPrepaid ? getPrepaidDaysRemaining(item) : 0;
+              const endIso = isPrepaid ? getEffectiveEndDate(item) : undefined;
+              const startIso = isPrepaid ? getEffectiveStartDate(item) : undefined;
               const debtPct =
-                item.cycle === 'debt' && item.totalDebtAmount && item.totalDebtAmount > 0
+                isInst && item.totalDebtAmount && item.totalDebtAmount > 0
                   ? Math.min(
                       100,
                       Math.round(((item.paidDebtAmount || 0) / item.totalDebtAmount) * 100)
                     )
                   : null;
+
+              const cyclePillClass =
+                item.cycle === 'yearly' ||
+                item.cycle === 'quarterly' ||
+                item.cycle === 'semi_annual'
+                  ? 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky'
+                  : isPrepaid
+                  ? 'bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter'
+                  : isInst
+                  ? 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach'
+                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant';
 
               return (
                 <div key={item.id} className="flex flex-col">
@@ -388,20 +415,23 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                         </p>
                         <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                           <span
-                            className={`px-2 py-0.5 rounded-full font-label text-[10px] font-semibold ${
-                              item.cycle === 'yearly'
-                                ? 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky'
-                                : item.cycle === 'debt'
-                                ? 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach'
-                                : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full font-label text-[10px] font-semibold ${cyclePillClass}`}
                           >
                             {getCycleLabel(item.cycle, lang)}
                           </span>
-                          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {formatDayMonth(year, month0, day, lang)}
-                          </span>
-                          {item.cycle === 'debt' &&
+                          {isPrepaid && endIso ? (
+                            <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                              {t.expiresOnLabel(formatFullDate(endIso, lang))} •{' '}
+                              {prepaidDays <= 0
+                                ? t.expiresTodayLabel
+                                : t.daysLeftLabel(prepaidDays)}
+                            </span>
+                          ) : (
+                            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {formatDayMonth(year, month0, day, lang)}
+                            </span>
+                          )}
+                          {isInst &&
                             item.totalInstallments &&
                             item.totalInstallments > 0 && (
                               <span className="font-label text-[10px] text-on-peach dark:text-dark-on-peach bg-peach/60 dark:bg-dark-peach px-2 py-0.5 rounded-full tabular-nums">
@@ -412,6 +442,11 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                               </span>
                             )}
                         </div>
+                        {isPrepaid && startIso && (
+                          <p className="font-label text-[10px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 mt-0.5 tabular-nums">
+                            {t.purchasedOnLabel(formatFullDate(startIso, lang))}
+                          </p>
+                        )}
                         {debtPct !== null && (
                           <div className="w-28 h-1.5 rounded-full bg-peach/50 dark:bg-dark-peach overflow-hidden mt-1.5">
                             <div
@@ -456,24 +491,31 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                         </span>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hapticLight();
-                          onTogglePaid(item.id, currentY, currentM0);
-                        }}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
-                          isPaid
-                            ? 'accent-pill'
-                            : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
-                        }`}
-                      >
-                        <AppIcon
-                          name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
-                          size={13}
-                        />
-                        <span>{isPaid ? t.paid : t.markPaid}</span>
-                      </button>
+                      {isPrepaid ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full accent-pill font-label text-[10px] font-semibold">
+                          <AppIcon name="check_circle" size={12} />
+                          <span>{t.paid}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticLight();
+                            onTogglePaid(item.id, currentY, currentM0);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
+                            isPaid
+                              ? 'accent-pill'
+                              : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
+                          }`}
+                        >
+                          <AppIcon
+                            name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
+                            size={13}
+                          />
+                          <span>{isPaid ? t.paid : t.markPaid}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -498,17 +540,18 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
           customRates={customRates}
           onEditItem={onEditItem}
           onResumeItem={onTogglePause}
+          onRenewItem={onRenewItem}
         />
       </section>
 
       {/* Add Custom Category Modal */}
       {showAddCatModal && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
           onClick={() => setShowAddCatModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border animate-sheet-enter"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border animate-sheet-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">

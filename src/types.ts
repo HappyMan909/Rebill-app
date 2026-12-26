@@ -4,13 +4,27 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type AccentPreset = 'classic' | 'ocean' | 'sage' | 'terracotta' | 'mono';
 
-export type BillingCycle = 'monthly' | 'yearly' | 'debt';
+export type BillingCycle =
+  | 'monthly'
+  | 'quarterly'
+  | 'semi_annual'
+  | 'yearly'
+  | 'installment'
+  | 'prepaid';
 
-export type CycleFilter = 'all' | 'monthly' | 'yearly';
+export type CycleFilter = 'all' | 'monthly' | 'yearly' | 'prepaid';
+
+export type UpcomingSortBy =
+  | 'date'
+  | 'amount_desc'
+  | 'amount_asc'
+  | 'name_asc'
+  | 'category'
+  | 'cycle';
 
 export type ItemCurrency = string; // Any of the 40 supported ISO currency codes
 
-export type SubscriptionStatus = 'active' | 'paused';
+export type SubscriptionStatus = 'active' | 'paused' | 'completed' | 'expired';
 
 export type TabId = 'calendar' | 'categories' | 'insights' | 'settings';
 
@@ -74,7 +88,10 @@ export interface SubscriptionItem {
   currency?: ItemCurrency; // Defaults to app currency if omitted
   cycle: BillingCycle;
   categoryId: string;
-  renewalDate: string; // YYYY-MM-DD
+  startDate: string; // ISO YYYY-MM-DD — strict lifecycle start boundary
+  endDate?: string; // Optional ISO YYYY-MM-DD — expiration or final installment boundary
+  prepaidDurationMonths?: number; // Optional preset duration (1, 3, 6, 12) for prepaid passes
+  renewalDate: string; // YYYY-MM-DD (billing anchor date; equals endDate for prepaid)
   logoMode: LogoMode;
   brandColor?: string;
   brandTextColor?: string;
