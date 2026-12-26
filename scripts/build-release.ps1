@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
-Write-Host "=== Rema Subscriptions Signed Release Build ===" -ForegroundColor Cyan
+Write-Host "=== Rebill Signed Release Build ===" -ForegroundColor Cyan
 
 # 1. Verify signing files exist (never build an unsigned release)
 $KeystorePath = Join-Path $ProjectRoot "android\release.keystore"
@@ -71,7 +71,7 @@ try {
   Pop-Location
 }
 
-# 7. Copy signed APK to release-apk\Rema-v{versionName}.apk
+# 7. Copy signed APK to release-apk\Rebill-v{versionName}.apk
 $BuiltApk = Join-Path $ProjectRoot "android\app\build\outputs\apk\release\app-release.apk"
 if (-not (Test-Path $BuiltApk)) {
   throw "Expected signed APK not found at: $BuiltApk"
@@ -81,7 +81,7 @@ $OutDir = Join-Path $ProjectRoot "release-apk"
 if (-not (Test-Path $OutDir)) {
   New-Item -ItemType Directory -Path $OutDir | Out-Null
 }
-$DestApk = Join-Path $OutDir "Rema-v$GradleVersion.apk"
+$DestApk = Join-Path $OutDir "Rebill-v$GradleVersion.apk"
 Copy-Item -Path $BuiltApk -Destination $DestApk -Force
 
 # 8. Verify APK signature with apksigner

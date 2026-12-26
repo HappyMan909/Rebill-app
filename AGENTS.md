@@ -1,4 +1,4 @@
-# AGENTS.md — Mandatory Rules for Rema Subscriptions (Rebill)
+# AGENTS.md — Mandatory Rules for Rebill
 
 Every AI agent working on this repository in ANY future session MUST read and obey these rules strictly before making changes or building releases.
 
@@ -27,7 +27,7 @@ For EVERY new release:
 - **ALWAYS** build a **signed Release APK** using `gradlew.bat assembleRelease` (or `npm run release:apk`).
 - **NEVER** ship a Debug APK (`app-debug.apk`) or unsigned APK (`app-release-unsigned.apk`).
 - Always export the signed APK to:
-  `release-apk\Rema-v{versionName}.apk`
+  `release-apk\Rebill-v{versionName}.apk`
 - Verify the APK signature with `apksigner.bat verify --print-certs` before reporting completion.
 
 ## Rule 5 — Languages, Audio Assets & Secret Protection
@@ -37,7 +37,7 @@ For EVERY new release:
 
 ## Rule 6 — Ready-to-Paste Release Notes
 After every successful release build, ALWAYS provide:
-1. Full Windows path to `release-apk\Rema-v{versionName}.apk`.
+1. Full Windows path to `release-apk\Rebill-v{versionName}.apk`.
 2. Short, clear release notes in **both Arabic and English**, formatted ready to paste directly into **GitHub Releases** (Tag `v{versionName}`).
 
 ---
@@ -46,6 +46,6 @@ After every successful release build, ALWAYS provide:
 - [ ] `versionCode` incremented +1 and `versionName === APP_VERSION`
 - [ ] `npm run release:apk` succeeded with 0 TypeScript/build errors
 - [ ] `apksigner.bat verify` confirmed valid release signature
-- [ ] `release-apk\Rema-v{versionName}.apk` exists and is non-empty
+- [ ] `release-apk\Rebill-v{versionName}.apk` exists and is non-empty
 - [ ] All 10 locale files match `TranslationDict` with no missing keys
 - [ ] No `.ogg` files altered and no signing secrets staged in Git

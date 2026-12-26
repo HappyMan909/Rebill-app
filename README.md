@@ -68,7 +68,7 @@ Most subscription trackers want your bank credentials, cloud accounts, or monthl
 
 ## How to Install on Android
 
-1. Open the [Releases page](https://github.com/HappyMan909/Rebill-app/releases/latest) and download **`Rema-v1.0.0.apk`** (or the latest version).
+1. Open the [Releases page](https://github.com/HappyMan909/Rebill-app/releases/latest) and download **`Rebill-v1.0.0.apk`** (or the latest version).
 2. Tap the downloaded APK on your phone (allow *Install unknown apps* if Android prompts you for your browser/file manager).
 3. Tap **Install** and launch **Rebill** — future updates install right over your existing app without losing any data.
 
