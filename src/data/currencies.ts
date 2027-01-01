@@ -68,6 +68,71 @@ export function getRateToUsd(
   return getCurrencyConfig(code).rateToUsd;
 }
 
+/**
+ * Returns how many units of `baseCode` equal 1 unit of `fromCode`.
+ * Example: getCrossRate('USD', 'SAR', 3.75) => 3.75
+ */
+export function getCrossRate(
+  fromCode: string,
+  baseCode: string,
+  usdToSarRate = 3.75,
+  customRates?: Record<string, number>
+): number {
+  if (fromCode === baseCode) return 1;
+  const fromPerUsd = getRateToUsd(fromCode, usdToSarRate, customRates);
+  const basePerUsd = getRateToUsd(baseCode, usdToSarRate, customRates);
+  if (!fromPerUsd || !basePerUsd) return 1;
+  return basePerUsd / fromPerUsd;
+}
+
+/**
+ * Computes the updated USD-pivot `customRates` (and `usdToSarRate` when SAR changes)
+ * when the user edits: `1 <foreignCode> = <unitsInBase> <baseCode>`.
+ */
+export function computeUpdatedRatesForPair(params: {
+  foreignCode: string;
+  baseCode: string;
+  unitsInBase: number;
+  currentUsdToSarRate: number;
+  currentCustomRates?: Record<string, number>;
+}): { customRates: Record<string, number>; usdToSarRate: number } {
+  const {
+    foreignCode,
+    baseCode,
+    unitsInBase,
+    currentUsdToSarRate,
+    currentCustomRates,
+  } = params;
+  const nextCustom: Record<string, number> = { ...(currentCustomRates || {}) };
+  let nextUsdToSar = currentUsdToSarRate;
+
+  if (!Number.isFinite(unitsInBase) || unitsInBase <= 0 || foreignCode === baseCode) {
+    return { customRates: nextCustom, usdToSarRate: nextUsdToSar };
+  }
+
+  if (foreignCode === 'USD') {
+    // 1 USD = unitsInBase <baseCode> => rateToUsd(baseCode) = unitsInBase
+    const clean = Number(unitsInBase.toFixed(6));
+    nextCustom[baseCode] = clean;
+    if (baseCode === 'SAR') {
+      nextUsdToSar = clean;
+    }
+  } else {
+    // 1 foreign = unitsInBase base => basePerUsd / foreignPerUsd = unitsInBase
+    // => foreignPerUsd = basePerUsd / unitsInBase
+    const basePerUsd = getRateToUsd(baseCode, currentUsdToSarRate, nextCustom);
+    const nextForeignPerUsd = Number((basePerUsd / unitsInBase).toFixed(6));
+    if (Number.isFinite(nextForeignPerUsd) && nextForeignPerUsd > 0) {
+      nextCustom[foreignCode] = nextForeignPerUsd;
+      if (foreignCode === 'SAR') {
+        nextUsdToSar = nextForeignPerUsd;
+      }
+    }
+  }
+
+  return { customRates: nextCustom, usdToSarRate: nextUsdToSar };
+}
+
 export function searchCurrencies(query: string): CurrencyConfig[] {
   const q = query.trim().toLowerCase();
   if (!q) return CURRENCIES;

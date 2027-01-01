@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">Diesen Monat offen</string>
-    <string name="widget_remaining_desc">Verbleibender Monatsbetrag und Zahlungsfortschritt</string>
-    <string name="widget_next_up_label">Nächstes Abo</string>
-    <string name="widget_next_up_desc">Nächste anstehende Verlängerung mit Countdown</string>
-    <string name="widget_upcoming_label">Bald fällig</string>
-    <string name="widget_upcoming_desc">Die nächsten Verlängerungen und offener Gesamtbetrag</string>
-    <string name="widget_insights_label">Schnellanalyse</string>
-    <string name="widget_insights_desc">Echte Monatskosten und Ratenfortschritt</string>
-    <string name="widget_dashboard_label">Komplettübersicht</string>
-    <string name="widget_dashboard_desc">Monatsübersicht, nächste Abbuchungen und Schnell-Plus</string>
-    <string name="widget_empty_upcoming">Keine anstehenden Abos</string>
+    <string name="widget_next_bill_label">Nächste Rechnung</string>
+    <string name="widget_next_bill_desc">Nächste Fälligkeit mit Symbol, Betrag und Countdown</string>
+    <string name="widget_monthly_pulse_label">Monatspuls</string>
+    <string name="widget_monthly_pulse_desc">Monatssumme, bezahlt vs. offen und Fortschrittsbalken</string>
+    <string name="widget_upcoming_agenda_label">Nächste Termine</string>
+    <string name="widget_upcoming_agenda_desc">Monatsübersicht neben den nächsten 3 Rechnungen</string>
+    <string name="widget_categories_breakdown_label">Kategorien</string>
+    <string name="widget_categories_breakdown_desc">Effektive Monatskosten mit Punktmatrix und Kategorien</string>
+    <string name="widget_installments_label">Aktive Raten</string>
+    <string name="widget_installments_desc">Raten und Prepaid-Pläne mit Fortschrittsbalken</string>
+    <string name="widget_empty_upcoming">Keine anstehenden Rechnungen</string>
+    <string name="widget_empty_categories">Keine aktiven Kategorien</string>
+    <string name="widget_empty_installments">Keine aktiven Raten oder Pläne</string>
 </resources>

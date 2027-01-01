@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rebill Bento Widgets — Crisp Light Mode Tokens -->
+    <color name="widget_card_bg">#FFFFFF</color>
+    <color name="widget_surface_high">#F1F3F5</color>
+    <color name="widget_border">#E5E7EB</color>
+    <color name="widget_divider">#F3F4F6</color>
+    <color name="widget_text_primary">#111827</color>
+    <color name="widget_text_secondary">#4B5563</color>
+
+    <color name="widget_mint">#10B981</color>
+    <color name="widget_mint_fg">#047857</color>
+    <color name="widget_mint_tint">#ECFDF5</color>
+
+    <color name="widget_blue">#3B82F6</color>
+    <color name="widget_blue_fg">#2563EB</color>
+    <color name="widget_blue_tint">#EFF6FF</color>
+
+    <color name="widget_coral">#EF4444</color>
+    <color name="widget_coral_fg">#B91C1C</color>
+    <color name="widget_coral_tint">#FEF2F2</color>
+
+    <color name="widget_amber">#F59E0B</color>
+    <color name="widget_amber_fg">#9A5B04</color>
+    <color name="widget_amber_tint">#FFFBEB</color>
+
+    <color name="widget_lavender">#8B5CF6</color>
+    <color name="widget_lavender_fg">#7C3AED</color>
+    <color name="widget_lavender_tint">#F5F3FF</color>
+</resources>

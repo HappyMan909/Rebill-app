@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">Restante este mes</string>
-    <string name="widget_remaining_desc">Saldo pendiente mensual y progreso de pagos</string>
-    <string name="widget_next_up_label">Próxima suscripción</string>
-    <string name="widget_next_up_desc">Tu próxima renovación con cuenta regresiva</string>
-    <string name="widget_upcoming_label">Próximamente</string>
-    <string name="widget_upcoming_desc">Próximas renovaciones y total pendiente</string>
-    <string name="widget_insights_label">Resumen rápido</string>
-    <string name="widget_insights_desc">Costo mensual real y progreso de cuotas</string>
-    <string name="widget_dashboard_label">Panel completo</string>
-    <string name="widget_dashboard_desc">Resumen mensual, próximas renovaciones y botón añadir</string>
-    <string name="widget_empty_upcoming">Sin suscripciones próximas</string>
+    <string name="widget_next_bill_label">Próxima factura</string>
+    <string name="widget_next_bill_desc">Tu próxima renovación con icono, importe y cuenta regresiva</string>
+    <string name="widget_monthly_pulse_label">Pulso mensual</string>
+    <string name="widget_monthly_pulse_desc">Total mensual, pagado vs. pendiente y barra de progreso</string>
+    <string name="widget_upcoming_agenda_label">Agenda próxima</string>
+    <string name="widget_upcoming_agenda_desc">Resumen mensual junto a tus próximas 3 facturas</string>
+    <string name="widget_categories_breakdown_label">Categorías</string>
+    <string name="widget_categories_breakdown_desc">Costo mensual efectivo con matriz de puntos y categorías</string>
+    <string name="widget_installments_label">Cuotas activas</string>
+    <string name="widget_installments_desc">Seguimiento de cuotas y planes prepago con progreso</string>
+    <string name="widget_empty_upcoming">Sin facturas próximas</string>
+    <string name="widget_empty_categories">Sin categorías activas</string>
+    <string name="widget_empty_installments">Sin cuotas ni planes activos</string>
 </resources>

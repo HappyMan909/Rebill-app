@@ -1,14 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">المتبقي هذا الشهر</string>
-    <string name="widget_remaining_desc">ملخص مدمج للمبلغ المتبقي هذا الشهر وتقدم السداد</string>
-    <string name="widget_next_up_label">الاشتراك القادم</string>
-    <string name="widget_next_up_desc">أقرب اشتراك أو فاتورة قادمة مع العد التنازلي</string>
-    <string name="widget_upcoming_label">القادمة قريباً</string>
-    <string name="widget_upcoming_desc">أقرب 3 إلى 4 تجديدات قادمة مع إجمالي المتبقي</string>
-    <string name="widget_insights_label">التحليل السريع</string>
-    <string name="widget_insights_desc">التكلفة الشهرية الفعلية مع تقدم المدفوعات والأقساط</string>
-    <string name="widget_dashboard_label">اللوحة الشاملة</string>
-    <string name="widget_dashboard_desc">ملخص المتبقي والتجديدات القادمة مع زر إضافة سريع</string>
-    <string name="widget_empty_upcoming">لا توجد اشتراكات قادمة</string>
+    <string name="widget_next_bill_label">الفاتورة القادمة</string>
+    <string name="widget_next_bill_desc">أقرب فاتورة أو اشتراك قادم مع الأيقونة والعد التنازلي</string>
+    <string name="widget_monthly_pulse_label">نبض الشهر</string>
+    <string name="widget_monthly_pulse_desc">إجمالي الشهر والمدفوع والمتبقي مع شريط التقدم</string>
+    <string name="widget_upcoming_agenda_label">الأجندة القادمة</string>
+    <string name="widget_upcoming_agenda_desc">إجمالي الشهر الحالي بجانب أقرب 3 فواتير قادمة</string>
+    <string name="widget_categories_breakdown_label">توزيع الفئات</string>
+    <string name="widget_categories_breakdown_desc">التكلفة الشهرية الفعلية مع مصفوفة النقاط وأعلى الفئات</string>
+    <string name="widget_installments_label">الأقساط النشطة</string>
+    <string name="widget_installments_desc">متابعة الأقساط والخطط مسبقة الدفع مع أشرطة التقدم</string>
+
+    <string name="widget_empty_upcoming">لا توجد فواتير قادمة</string>
+    <string name="widget_empty_categories">لا توجد فئات نشطة بعد</string>
+    <string name="widget_empty_installments">لا توجد أقساط أو خطط نشطة</string>
+    <string name="widget_preview_countdown">بعد 3 أيام</string>
+    <string name="widget_preview_paid_pct">40% مدفوع</string>
+    <string name="widget_preview_remaining_sub">المتبقي 60% · 195.74 ر.س</string>
+    <string name="widget_preview_month">يناير 2027</string>
+    <string name="widget_preview_bills_count">ر.س · 4 فواتير قادمة</string>
+    <string name="widget_preview_today">اليوم</string>
+    <string name="widget_preview_in7d">بعد 7 أيام</string>
+    <string name="widget_preview_in15d">بعد 15 يوماً</string>
+    <string name="widget_preview_monthly_cost">التكلفة الشهرية</string>
+    <string name="widget_preview_per_month">ر.س / شهر</string>
+    <string name="widget_preview_cat1">الأقساط</string>
+    <string name="widget_preview_cat2">الترفيه</string>
+    <string name="widget_preview_cat3">التطبيقات</string>
+    <string name="widget_preview_inst_rem">352 ر.س متبقي</string>
+    <string name="widget_preview_prepaid">مسبق الدفع</string>
 </resources>

@@ -13,36 +13,56 @@ import {
   Bell,
   BellOff,
   BellRing,
+  BookOpen,
+  Bot,
   Briefcase,
   Calendar,
   CalendarDays,
   CalendarRange,
+  Camera,
   Car,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   Clock,
   Cloud,
   Coffee,
   Contrast,
+  Cpu,
   CreditCard,
+  Delete,
   Download,
+  Droplets,
   Dumbbell,
   Eye,
   EyeOff,
   FileSpreadsheet,
   FileText,
+  Fingerprint,
+  Flame,
   FolderPlus,
   Gamepad2,
+  Gift,
   Globe,
   GraduationCap,
+  GripVertical,
   Heart,
+  HeartPulse,
   Home,
   Hourglass,
+  KeyRound,
+  Landmark,
+  Laptop,
+  Layers,
   LayoutGrid,
+  Lock,
+  LockOpen,
+  Mail,
   Minus,
   Moon,
   Music,
@@ -50,6 +70,7 @@ import {
   PauseCircle,
   PawPrint,
   Pencil,
+  PiggyBank,
   Plane,
   Play,
   PlayCircle,
@@ -63,21 +84,28 @@ import {
   Search,
   Settings,
   Share2,
+  Shield,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   SlidersHorizontal,
   Smartphone,
+  SmilePlus,
   Sparkles,
   StickyNote,
   Sun,
   Tag,
+  Terminal,
   Trash2,
   TrendingUp,
   Upload,
   Volume2,
   VolumeX,
   Wallet,
+  Wifi,
+  Wrench,
   X,
+  Zap,
   type LucideProps,
 } from 'lucide-react';
 
@@ -103,7 +131,9 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   swap_vert: ArrowUpDown,
   chevron_left: ChevronLeft,
   chevron_right: ChevronRight,
+  chevron_up: ChevronUp,
   expand_more: ChevronDown,
+  grip_vertical: GripVertical,
   arrow_back: ArrowLeft,
   arrow_forward: ArrowRight,
   arrow_downward: ArrowDown,
@@ -122,6 +152,7 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   sticky_note_2: StickyNote,
   receipt_long: ReceiptText,
   insights: TrendingUp,
+  smile_plus: SmilePlus,
 
   // Themes, Languages, Finance
   light_mode: Sun,
@@ -133,24 +164,52 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   account_balance_wallet: Wallet,
   palette: Palette,
 
-  // Categories
+  // Expanded Category Icons (Tech, Cloud, AI, Productivity, Finance, Home, Utilities, Education, Fitness, Lifestyle)
+  cloud_done: Cloud,
+  bot: Bot,
+  cpu: Cpu,
+  wifi: Wifi,
+  globe: Globe,
+  laptop: Laptop,
+  terminal: Terminal,
+  shield: Shield,
+  work: Briefcase,
+  layers: Layers,
+  check_square: CheckSquare,
+  mail: Mail,
+  camera: Camera,
+  credit_score: CreditCard,
+  landmark: Landmark,
+  piggy_bank: PiggyBank,
+  home: Home,
+  zap: Zap,
+  droplets: Droplets,
+  flame: Flame,
+  wrench: Wrench,
+  school: GraduationCap,
+  book_open: BookOpen,
+  fitness_center: Dumbbell,
+  heart_pulse: HeartPulse,
+  favorite: Heart,
+  shopping_bag: ShoppingBag,
+  shopping_cart: ShoppingCart,
+  local_cafe: Coffee,
+  gift: Gift,
+  directions_car: Car,
+  flight: Plane,
   sports_esports: Gamepad2,
   play_circle: PlayCircle,
-  credit_score: CreditCard,
-  cloud_done: Cloud,
-  create_new_folder: FolderPlus,
-  home: Home,
-  directions_car: Car,
-  fitness_center: Dumbbell,
-  school: GraduationCap,
-  shopping_bag: ShoppingBag,
   cell_tower: Radio,
-  local_cafe: Coffee,
-  favorite: Heart,
   pets: PawPrint,
-  flight: Plane,
   music_note: Music,
-  work: Briefcase,
+  create_new_folder: FolderPlus,
+
+  // Security & App Lock
+  lock: Lock,
+  lock_open: LockOpen,
+  fingerprint: Fingerprint,
+  backspace: Delete,
+  key_round: KeyRound,
 
   // Media, Sounds, Notifications, Widgets, Backup
   schedule: Clock,
@@ -175,6 +234,67 @@ const ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
   install_mobile: Smartphone,
 };
 
+/**
+ * Curated 30-icon library for Categories across Tech, AI, Cloud, Internet,
+ * Productivity, Finance, Home, Utilities, Education, Fitness, Shopping & Travel.
+ */
+export const CATEGORY_ICON_OPTIONS: string[] = [
+  'cloud_done',
+  'bot',
+  'cpu',
+  'wifi',
+  'laptop',
+  'terminal',
+  'shield',
+  'layers',
+  'check_square',
+  'work',
+  'mail',
+  'camera',
+  'credit_score',
+  'landmark',
+  'piggy_bank',
+  'home',
+  'zap',
+  'droplets',
+  'wrench',
+  'school',
+  'book_open',
+  'fitness_center',
+  'heart_pulse',
+  'shopping_bag',
+  'shopping_cart',
+  'local_cafe',
+  'directions_car',
+  'flight',
+  'sports_esports',
+  'favorite',
+];
+
+export function isKnownIconName(name: string): boolean {
+  return Boolean(name && name in ICON_MAP);
+}
+
+/**
+ * Extracts the latest grapheme cluster (including multi-codepoint ZWJ emojis and flags)
+ * so the Open Custom Emoji input replaces smoothly on any mobile keyboard.
+ */
+export function extractLastGrapheme(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    try {
+      const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const segments = Array.from(segmenter.segment(trimmed), (s) => s.segment);
+      return segments[segments.length - 1] || '';
+    } catch {
+      // Fallback below
+    }
+  }
+  const chars = Array.from(trimmed);
+  return chars[chars.length - 1] || '';
+}
+
 interface AppIconProps {
   name: string;
   size?: number;
@@ -188,9 +308,33 @@ export const AppIcon: React.FC<AppIconProps> = ({
   strokeWidth = 2,
   className = '',
 }) => {
-  const IconComp = ICON_MAP[name] || Circle;
+  const IconComp = ICON_MAP[name];
+  if (IconComp) {
+    return (
+      <IconComp
+        size={size}
+        strokeWidth={strokeWidth}
+        className={`shrink-0 block ${className}`}
+        aria-hidden="true"
+      />
+    );
+  }
+
+  // Render custom user-picked emojis or Unicode symbols cleanly at matching visual weight
+  if (name && /[^a-z0-9_]/i.test(name)) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center shrink-0 leading-none select-none ${className}`}
+        style={{ fontSize: `${Math.round(size * 1.05)}px`, width: `${size}px`, height: `${size}px` }}
+        aria-hidden="true"
+      >
+        {name}
+      </span>
+    );
+  }
+
   return (
-    <IconComp
+    <Circle
       size={size}
       strokeWidth={strokeWidth}
       className={`shrink-0 block ${className}`}

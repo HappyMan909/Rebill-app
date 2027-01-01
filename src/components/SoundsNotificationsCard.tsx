@@ -116,21 +116,21 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
       label: t.channelGeneralTitle,
       desc: t.channelGeneralDesc,
       icon: 'summarize',
-      tintClass: 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky',
+      tintClass: 'bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark',
     },
     {
       key: 'upcoming',
       label: t.channelUpcomingTitle,
       desc: t.channelUpcomingDesc,
       icon: 'notifications_active',
-      tintClass: 'bg-mint text-on-mint dark:bg-dark-mint dark:text-dark-on-mint',
+      tintClass: 'bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark',
     },
     {
       key: 'due',
       label: t.channelDueTitle,
       desc: t.channelDueDesc,
       icon: 'event_available',
-      tintClass: 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach',
+      tintClass: 'bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark',
     },
   ];
 
@@ -150,7 +150,7 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
         }}
         className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-start transition-colors ${
           selectedId === 'none'
-            ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+            ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
             : 'hover:bg-light-surface-container dark:hover:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface'
         }`}
       >
@@ -172,7 +172,7 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
             key={sound.id}
             className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg transition-colors ${
               active
-                ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                 : 'hover:bg-light-surface-container dark:hover:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface'
             }`}
           >
@@ -234,7 +234,7 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
       {/* Daily Reminder Time */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-9 h-9 rounded-xl bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky inline-flex items-center justify-center shrink-0">
+          <span className="w-9 h-9 rounded-xl bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark inline-flex items-center justify-center shrink-0">
             <AppIcon name="schedule" size={18} />
           </span>
           <div className="min-w-0">
@@ -290,12 +290,12 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
             dir="ltr"
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 ${
               sounds.internalEnabled
-                ? 'bg-light-primary dark:bg-[#F7F7F5]'
+                ? 'bg-light-primary dark:bg-dark-on-surface'
                 : 'bg-light-outline-variant dark:bg-dark-card-high'
             }`}
           >
             <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#141413] shadow-sm transition-transform duration-200 ${
+              className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-dark-surface shadow-sm dark:shadow-none transition-transform duration-200 ${
                 sounds.internalEnabled ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
@@ -328,7 +328,7 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
               onUpdateSoundSettings({ internalVolume: Number(e.target.value) });
             }}
             aria-label={t.soundVolumeLabel}
-            className="w-full accent-light-primary dark:accent-[#F7F7F5] cursor-pointer"
+            className="w-full accent-light-primary dark:accent-dark-on-surface cursor-pointer"
           />
           <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {t.soundVolumeHint}
@@ -532,7 +532,7 @@ export const SoundsNotificationsCard: React.FC<SoundsNotificationsCardProps> = (
           className="flex items-center justify-between p-2.5 gap-3 hover:bg-light-surface-container-low/70 dark:hover:bg-dark-card-low/70 rounded-xl transition-colors text-start"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-mint text-on-mint dark:bg-dark-mint dark:text-dark-on-mint inline-flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark inline-flex items-center justify-center shrink-0">
               <AppIcon name="notifications_active" size={17} />
             </span>
             <div className="min-w-0">

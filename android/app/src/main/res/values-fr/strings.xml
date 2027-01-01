@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">Restant ce mois-ci</string>
-    <string name="widget_remaining_desc">Solde mensuel restant et progression des paiements</string>
-    <string name="widget_next_up_label">Prochain abonnement</string>
-    <string name="widget_next_up_desc">Votre prochain renouvellement avec compte à rebours</string>
-    <string name="widget_upcoming_label">À venir bientôt</string>
-    <string name="widget_upcoming_desc">Prochains renouvellements et total restant</string>
-    <string name="widget_insights_label">Aperçu rapide</string>
-    <string name="widget_insights_desc">Coût mensuel réel et suivi des mensualités</string>
-    <string name="widget_dashboard_label">Tableau de bord</string>
-    <string name="widget_dashboard_desc">Résumé mensuel, renouvellements et bouton d’ajout rapide</string>
-    <string name="widget_empty_upcoming">Aucun abonnement à venir</string>
+    <string name="widget_next_bill_label">Prochaine facture</string>
+    <string name="widget_next_bill_desc">Prochaine échéance avec icône, montant et compte à rebours</string>
+    <string name="widget_monthly_pulse_label">Pouls du mois</string>
+    <string name="widget_monthly_pulse_desc">Total mensuel, payé vs. restant et barre de progression</string>
+    <string name="widget_upcoming_agenda_label">Agenda à venir</string>
+    <string name="widget_upcoming_agenda_desc">Résumé mensuel et vos 3 prochaines factures</string>
+    <string name="widget_categories_breakdown_label">Catégories</string>
+    <string name="widget_categories_breakdown_desc">Coût mensuel réel avec matrice de points et catégories</string>
+    <string name="widget_installments_label">Plans actifs</string>
+    <string name="widget_installments_desc">Suivi des paiements échelonnés et prépayés</string>
+    <string name="widget_empty_upcoming">Aucune facture à venir</string>
+    <string name="widget_empty_categories">Aucune catégorie active</string>
+    <string name="widget_empty_installments">Aucun paiement échelonné actif</string>
 </resources>

@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">本月待付</string>
-    <string name="widget_remaining_desc">本月剩余待付金额与付款进度</string>
-    <string name="widget_next_up_label">下一笔续费</string>
-    <string name="widget_next_up_desc">最近一笔即将续费的订阅与倒计时</string>
-    <string name="widget_upcoming_label">即将到期</string>
-    <string name="widget_upcoming_desc">接下来 3 到 4 笔即将到期的订阅</string>
-    <string name="widget_insights_label">快速概览</string>
-    <string name="widget_insights_desc">实际月均支出与分期付款进度</string>
-    <string name="widget_dashboard_label">综合面板</string>
-    <string name="widget_dashboard_desc">本月待付、近期续费与快捷添加按钮</string>
-    <string name="widget_empty_upcoming">暂无即将到期的订阅</string>
+    <string name="widget_next_bill_label">下一笔账单</string>
+    <string name="widget_next_bill_desc">最近的待付账单、金额与倒计时胶囊</string>
+    <string name="widget_monthly_pulse_label">月度脉搏</string>
+    <string name="widget_monthly_pulse_desc">本月总支出、已付与剩余及进度条</string>
+    <string name="widget_upcoming_agenda_label">近期账单日程</string>
+    <string name="widget_upcoming_agenda_desc">本月汇总与接下来 3 笔待付账单</string>
+    <string name="widget_categories_breakdown_label">分类支出</string>
+    <string name="widget_categories_breakdown_desc">月均成本、点阵图与主要分类明细</string>
+    <string name="widget_installments_label">活跃分期</string>
+    <string name="widget_installments_desc">通过进度条追踪活跃分期与预付计划</string>
+    <string name="widget_empty_upcoming">暂无即将到期的账单</string>
+    <string name="widget_empty_categories">暂无活跃分类</string>
+    <string name="widget_empty_installments">暂无活跃分期或预付计划</string>
 </resources>

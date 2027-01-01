@@ -164,6 +164,9 @@ export function migrateSoundSettings(raw?: Partial<SoundSettings>): SoundSetting
       typeof raw.internalEnabled === 'boolean'
         ? raw.internalEnabled
         : defaults.internalEnabled,
+    ...(typeof raw.hapticsEnabled === 'boolean'
+      ? { hapticsEnabled: raw.hapticsEnabled }
+      : {}),
     internalVolume,
     internalSounds: {
       itemAdded: sanitizeSoundId(

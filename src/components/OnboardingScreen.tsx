@@ -141,8 +141,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                     }}
                     className={`flex items-center justify-between px-3.5 py-3 rounded-2xl border transition-all active:scale-[0.98] ${
                       active
-                        ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] border-light-primary dark:border-[#F7F7F5] shadow-md'
-                        : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant/70 dark:border-dark-border hover:bg-light-surface-container-low dark:hover:bg-dark-card-low'
+                        ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface border-light-primary dark:border-dark-on-surface shadow-md dark:shadow-none'
+                        : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border hover:bg-light-surface-container-low dark:hover:bg-dark-card-low'
                     }`}
                   >
                     <div className="text-start min-w-0">
@@ -173,15 +173,15 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <div className="absolute top-0 left-5 right-5 z-10 flex justify-between" aria-hidden="true">
                 {Array.from({ length: 7 }).map((_, i) => (
                   <div key={i} className="flex flex-col items-center">
-                    <div className="w-2 h-4 rounded-full bg-gradient-to-b from-white via-light-outline to-light-on-surface-variant dark:from-[#54544F] dark:via-[#2C2C29] dark:to-[#171715] border border-light-outline-variant dark:border-[#3E3E3A]" />
-                    <div className="w-2.5 h-1 -mt-0.5 rounded-full bg-light-surface-container-high dark:bg-[#0B0B0A]" />
+                    <div className="w-2 h-4 rounded-full bg-gradient-to-b from-white via-light-outline to-light-on-surface-variant dark:from-[#3A3A40] dark:via-[#242428] dark:to-[#111111] border border-light-outline-variant dark:border-[#323236]" />
+                    <div className="w-2.5 h-1 -mt-0.5 rounded-full bg-light-surface-container-high dark:bg-[#000000]" />
                   </div>
                 ))}
               </div>
-              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-rema-card dark:shadow-rema-card-dark p-4 pt-6">
+              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none p-4 pt-6">
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-headline text-title-md">{demoMonthLabel}</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-mint text-on-mint dark:bg-dark-mint dark:text-dark-on-mint font-num text-[11px] font-bold tabular-nums">
+                  <span className="px-2.5 py-0.5 rounded-full bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark font-num text-[11px] font-bold tabular-nums">
                     {formatMoney(148, 'SAR', lang, 0)}
                   </span>
                 </div>
@@ -190,16 +190,16 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                     18
                   </div>
                   <div className="h-10 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low flex items-center justify-center">
-                    <img src="/brands/netflix.png" alt="" className="w-7 h-7 rounded-sm object-contain" />
+                    <img src="/brands/chatgpt.png" alt="" className="w-7 h-7 rounded-sm object-contain" />
                   </div>
                   <div className="h-10 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low flex items-center justify-center font-num text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     20
                   </div>
-                  <div className="h-10 rounded-xl bg-light-primary dark:bg-[#F7F7F5] text-light-on-primary dark:text-[#141413] flex items-center justify-center font-num text-body-sm font-bold shadow-sm">
+                  <div className="h-10 rounded-xl bg-light-primary dark:bg-dark-on-surface text-light-on-primary dark:text-dark-surface flex items-center justify-center font-num text-body-sm font-bold shadow-sm dark:shadow-none">
                     24
                   </div>
                   <div className="h-10 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low flex items-center justify-center">
-                    <img src="/brands/shahid.png" alt="" className="w-7 h-7 rounded-sm object-contain" />
+                    <img src="/brands/icloud.png" alt="" className="w-7 h-7 rounded-sm object-contain" />
                   </div>
                   <div className="h-10 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low flex items-center justify-center">
                     <img src="/brands/playstation.png" alt="" className="w-7 h-7 rounded-sm object-contain" />
@@ -235,28 +235,44 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         {step === 2 && (
           <>
             <div className="w-full max-w-[300px] mx-auto grid grid-cols-2 gap-2.5">
-              <div className="col-span-2 rounded-2xl bg-mint text-on-mint dark:bg-dark-mint dark:text-dark-on-mint p-4 shadow-sm">
+              <div className="col-span-2 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border p-4 shadow-rema-card dark:shadow-none">
                 <div className="flex items-center justify-between">
-                  <span className="font-label text-[11px] font-semibold">{t.trueMonthlyCost}</span>
-                  <AppIcon name="account_balance_wallet" size={18} />
+                  <span className="font-label text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {t.trueMonthlyCost}
+                  </span>
+                  <span className="w-7 h-7 rounded-full bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark inline-flex items-center justify-center">
+                    <AppIcon name="account_balance_wallet" size={15} />
+                  </span>
                 </div>
-                <p className="font-display font-num text-headline-md mt-1 tabular-nums">
+                <p className="font-display font-num text-headline-md text-light-on-surface dark:text-dark-on-surface mt-1 tabular-nums">
                   {formatMoney(485, 'SAR', lang)}
                 </p>
-                <div className="w-full h-2 rounded-full bg-on-mint/15 dark:bg-dark-on-mint/15 mt-2.5 overflow-hidden flex">
-                  <div className="w-3/4 h-full bg-on-mint dark:bg-dark-on-mint rounded-s-full" />
-                  <div className="w-1/4 h-full bg-on-mint/40 dark:bg-dark-on-mint/40 rounded-e-full" />
+                <div className="w-full h-2 rounded-full bg-light-surface-container-low dark:bg-dark-card-low mt-2.5 overflow-hidden flex gap-0.5">
+                  <div className="w-3/4 h-full bg-mint dark:bg-mint-dark rounded-s-full" />
+                  <div className="w-1/4 h-full bg-teal dark:bg-teal-dark rounded-e-full" />
                 </div>
               </div>
-              <div className="rounded-2xl bg-royal text-on-royal dark:bg-dark-royal dark:text-dark-on-royal p-3.5 shadow-sm">
-                <AppIcon name="sports_esports" size={20} />
-                <p className="font-headline text-body-md mt-1.5">{t.catGaming}</p>
-                <p className="font-body text-[11px] opacity-85">PS+, Xbox</p>
+              <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border p-3.5 shadow-rema-card dark:shadow-none">
+                <span className="w-8 h-8 rounded-full bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark inline-flex items-center justify-center">
+                  <AppIcon name="sports_esports" size={17} />
+                </span>
+                <p className="font-headline text-body-md text-light-on-surface dark:text-dark-on-surface mt-2">
+                  {t.catGaming}
+                </p>
+                <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  PS+, Xbox
+                </p>
               </div>
-              <div className="rounded-2xl bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach p-3.5 shadow-sm">
-                <AppIcon name="credit_score" size={20} />
-                <p className="font-headline text-body-md mt-1.5">{t.catPayments}</p>
-                <p className="font-body text-[11px] opacity-85">Tabby, Tamara</p>
+              <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border p-3.5 shadow-rema-card dark:shadow-none">
+                <span className="w-8 h-8 rounded-full bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark inline-flex items-center justify-center">
+                  <AppIcon name="credit_score" size={17} />
+                </span>
+                <p className="font-headline text-body-md text-light-on-surface dark:text-dark-on-surface mt-2">
+                  {t.catPayments}
+                </p>
+                <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Tabby, Tamara
+                </p>
               </div>
             </div>
 
@@ -275,8 +291,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         {step === 3 && (
           <>
             <div className="w-full max-w-[300px] mx-auto flex flex-col gap-3">
-              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-rema-card dark:shadow-rema-card-dark p-3.5 flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-black/10 dark:border-white/10">
+              <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none p-3.5 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-black/10 dark:border-dark-border">
                   <img src="/icon-192.png" alt="" className="w-full h-full object-cover" />
                 </div>
                 <div className="min-w-0 flex-1 text-start">
@@ -296,10 +312,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 type="button"
                 onClick={handleGrantNotifications}
                 disabled={notifStatus === 'granted'}
-                className={`w-full rounded-2xl py-3 px-4 font-label text-label-md inline-flex items-center justify-center gap-2 transition-all active:scale-95 border ${
+                className={`w-full rounded-xl py-3 px-4 font-label text-label-md inline-flex items-center justify-center gap-2 transition-all active:scale-95 border ${
                   notifStatus === 'granted'
-                    ? 'bg-mint text-on-mint dark:bg-dark-mint dark:text-dark-on-mint border-mint dark:border-dark-on-mint/20'
-                    : 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky border-sky dark:border-dark-on-sky/20 shadow-sm'
+                    ? 'bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark border-mint/25 dark:border-mint-dark/25'
+                    : 'bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark border-blue/20 dark:border-blue-dark/25 shadow-sm dark:shadow-none'
                 }`}
               >
                 <AppIcon
@@ -339,7 +355,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               aria-label={`${idx + 1}`}
               className={`h-2 rounded-full transition-all duration-300 ${
                 idx === step
-                  ? 'w-7 bg-light-primary dark:bg-[#F7F7F5]'
+                  ? 'w-7 bg-light-primary dark:bg-dark-on-surface'
                   : 'w-2 bg-light-outline-variant dark:bg-dark-card-high'
               }`}
             />
@@ -360,7 +376,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           <button
             type="button"
             onClick={goNext}
-            className="flex-1 h-14 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-lg shadow-md inline-flex items-center justify-center gap-2 transition-transform active:scale-95 hover:bg-light-primary-container dark:hover:bg-white"
+            className="flex-1 h-14 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface font-label text-label-lg shadow-md dark:shadow-none inline-flex items-center justify-center gap-2 transition-transform active:scale-95 hover:bg-light-primary-container dark:hover:bg-white"
           >
             <span>{step === SLIDE_COUNT - 1 ? t.onbStart : t.onbNext}</span>
             {step < SLIDE_COUNT - 1 && (

@@ -4,6 +4,7 @@ import type {
   Category,
   CycleFilter,
   PaidRecords,
+  PaymentMethod,
   SubscriptionItem,
   SubscriptionStatus,
   UpcomingSortBy,
@@ -1055,4 +1056,125 @@ export function calculateInsights(
     topSubscriptions,
     activeCount: activeItems.length,
   };
+}
+
+// ============================================================================
+// Payment Methods Resolution & Monthly Breakdown
+// ============================================================================
+
+export function resolveItemPaymentMethod(
+  item: SubscriptionItem,
+  paymentMethods: PaymentMethod[]
+): PaymentMethod | undefined {
+  if (item.paymentMethodId) {
+    const byId = paymentMethods.find((pm) => pm.id === item.paymentMethodId);
+    if (byId) return byId;
+  }
+  const legacy = item.paymentMethod?.trim().toLowerCase();
+  if (!legacy) return undefined;
+  return paymentMethods.find(
+    (pm) =>
+      pm.nameEn.toLowerCase() === legacy ||
+      pm.nameAr.toLowerCase() === legacy
+  );
+}
+
+export interface PaymentMethodDueEntry {
+  method: PaymentMethod;
+  /** Total billable amount due in the viewed month (converted to Base Currency) */
+  totalMonthAmount: number;
+  /** Paid portion in the viewed month */
+  paidAmount: number;
+  /** Remaining unpaid amount to load onto this card/wallet this month */
+  remainingAmount: number;
+  /** Number of items due in the viewed month on this payment method */
+  dueCount: number;
+  /** Number of unpaid items remaining this month on this payment method */
+  remainingCount: number;
+  /** Total active subscriptions assigned to this payment method (across all cycles) */
+  activeAssignedCount: number;
+}
+
+/**
+ * Calculates how much needs to be loaded onto each payment method (card/wallet)
+ * in the viewed month `(refYear, refMonth0)`.
+ * Clean UI Rule: returns an empty array if no active subscription has a payment method assigned.
+ */
+export function calculatePaymentMethodBreakdown(
+  items: SubscriptionItem[],
+  paymentMethods: PaymentMethod[],
+  paidRecords: PaidRecords,
+  refYear: number,
+  refMonth0: number,
+  appCurrency = 'SAR',
+  usdToSarRate = 3.75,
+  customRates?: Record<string, number>,
+  now: Date = new Date()
+): PaymentMethodDueEntry[] {
+  const activeItems = items.filter((it) => isItemActive(it, now));
+  const map = new Map<string, PaymentMethodDueEntry>();
+
+  const ensureEntry = (method: PaymentMethod): PaymentMethodDueEntry => {
+    const existing = map.get(method.id);
+    if (existing) return existing;
+    const fresh: PaymentMethodDueEntry = {
+      method,
+      totalMonthAmount: 0,
+      paidAmount: 0,
+      remainingAmount: 0,
+      dueCount: 0,
+      remainingCount: 0,
+      activeAssignedCount: 0,
+    };
+    map.set(method.id, fresh);
+    return fresh;
+  };
+
+  // Track every active subscription with an assigned payment method (structured or legacy)
+  for (const item of activeItems) {
+    const resolved = resolveItemPaymentMethod(item, paymentMethods);
+    let method: PaymentMethod | undefined = resolved;
+    if (!method && item.paymentMethod?.trim()) {
+      const customLabel = item.paymentMethod.trim();
+      method = {
+        id: `legacy::${customLabel.toLowerCase()}`,
+        nameAr: customLabel,
+        nameEn: customLabel,
+        icon: 'credit_score',
+        color: 'slate',
+      };
+    }
+    if (!method) continue;
+
+    const entry = ensureEntry(method);
+    entry.activeAssignedCount += 1;
+
+    if (isPrepaidCycle(item.cycle)) continue;
+    const occDay = getOccurrenceDayInMonth(item, refYear, refMonth0, now);
+    if (occDay === null) continue;
+
+    const amt = getItemDisplayAmount(
+      item,
+      appCurrency,
+      usdToSarRate,
+      customRates
+    ).convertedAmount;
+    const paid = isItemPaidInMonth(paidRecords, item.id, refYear, refMonth0);
+
+    entry.totalMonthAmount = round2(entry.totalMonthAmount + amt);
+    entry.dueCount += 1;
+    if (paid) {
+      entry.paidAmount = round2(entry.paidAmount + amt);
+    } else {
+      entry.remainingAmount = round2(entry.remainingAmount + amt);
+      entry.remainingCount += 1;
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) =>
+      b.remainingAmount - a.remainingAmount ||
+      b.totalMonthAmount - a.totalMonthAmount ||
+      b.activeAssignedCount - a.activeAssignedCount
+  );
 }

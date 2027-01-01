@@ -336,6 +336,19 @@ export interface TranslationDict {
   widgetTomorrow: string;
   widgetInDays: (n: number) => string;
   widgetOverdueDays: (n: number) => string;
+  widgetMonthlyPulseTitle: string;
+  widgetNextBillTitle: string;
+  widgetUpcomingAgendaTitle: string;
+  widgetCategoriesTitle: string;
+  widgetInstallmentsTitle: string;
+  widgetPaidPctBadge: (pct: number) => string;
+  widgetRemainingSummary: (remPct: number, remAmount: string) => string;
+  widgetUpcomingBillsSummary: (currency: string, count: number) => string;
+  widgetMonthlyCostShort: string;
+  widgetPerMonthUnit: (currency: string) => string;
+  widgetRemainingBalanceLabel: (amount: string) => string;
+  widgetNoCategoriesText: string;
+  widgetNoInstallmentsText: string;
 
   // Clean Empty States
   emptySubscriptionsTitle: string;
@@ -380,4 +393,81 @@ export interface TranslationDict {
   updateDownloadBtn: string;
   updateLaterBtn: string;
   updateNoNotes: string;
+
+  // Phase 2: Calendar badge, Custom Emoji, Category Reorder & Executive PDF
+  currentMonthBadge: string;
+  returnToCurrentMonth: string;
+  customEmojiLabel: string;
+  customEmojiPlaceholder: string;
+  reorderCategories: string;
+  doneReordering: string;
+  pdfCurrencyLabel: string;
+  pdfStatementSubtitle: string;
+  pdfPrepaidAndInstallments: string;
+  pdfPendingStatus: string;
+
+  // Phase 4: Payment Methods, Multi-Currency Exchange Rates & Biometric/PIN App Lock
+  paymentMethodOptionalLabel: string;
+  pmMada: string;
+  pmTravelCard: string;
+  pmStcPay: string;
+  pmApplePay: string;
+  pmVisaMastercard: string;
+  addPaymentMethodTitle: string;
+  editPaymentMethodTitle: string;
+  paymentMethodNamePlaceholder: string;
+  savePaymentMethod: string;
+  managePaymentMethodsTitle: string;
+  managePaymentMethodsSummary: (n: number) => string;
+  dueByPaymentMethodTitle: string;
+  dueByPaymentMethodSubtitle: string;
+  noDueThisMonthShort: string;
+  toLoadLabel: string;
+  allSettledShort: string;
+
+  exchangeRatesTitle: string;
+  exchangeRatesSubtitle: (base: string) => string;
+  refreshRatesBtn: string;
+  refreshingRates: string;
+  ratesUpdatedOnlineToast: string;
+  ratesOfflineFallbackToast: string;
+  ratesSourceOffline: string;
+  ratesSourceManual: string;
+  ratesLastUpdatedLabel: (dateStr: string) => string;
+  resetRatesBtn: string;
+  ratesResetToast: string;
+  activeCurrenciesSection: string;
+  majorCurrenciesSection: string;
+  baseCurrencyBadge: string;
+
+  appLockTitle: string;
+  appLockSummaryOff: string;
+  appLockSummaryOn: (delayLabel: string) => string;
+  enableAppLockLabel: string;
+  enableAppLockDesc: string;
+  biometricUnlockLabel: string;
+  biometricUnlockDesc: string;
+  biometricUnavailableHint: string;
+  lockDelayLabel: string;
+  lockDelayImmediate: string;
+  lockDelay1Min: string;
+  lockDelay5Min: string;
+  changePinBtn: string;
+  pinUnlockTitle: string;
+  pinUnlockSubtitle: string;
+  pinSetupTitle: string;
+  pinSetupSubtitle: string;
+  pinConfirmTitle: string;
+  pinConfirmSubtitle: string;
+  pinCurrentTitle: string;
+  pinCurrentSubtitle: string;
+  pinWrongError: string;
+  pinMismatchError: string;
+  pinSetSuccessToast: string;
+  pinChangedSuccessToast: string;
+  pinDisabledToast: string;
+  useBiometricBtn: string;
+  biometricPromptTitle: string;
+  biometricPromptSubtitle: string;
+  biometricUsePinBtn: string;
 }

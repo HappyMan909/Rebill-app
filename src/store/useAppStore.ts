@@ -6,9 +6,12 @@ import {
   CLEAN_START_VERSION,
   createEmptyState,
   DEFAULT_CATEGORIES,
+  DEFAULT_PAYMENT_METHODS,
 } from '../data/seed';
+import { computeUpdatedRatesForPair } from '../data/currencies';
 import type {
   AccentPreset,
+  AppLockSettings,
   AppSettings,
   AppState,
   BillingCycle,
@@ -16,6 +19,7 @@ import type {
   ExternalNotificationChannelType,
   Language,
   PaidRecords,
+  PaymentMethod,
   SoundId,
   SoundSettings,
   StartTabId,
@@ -24,6 +28,7 @@ import type {
   ThemeMode,
   WidgetSettings,
 } from '../types';
+import { migrateAppLockSettings } from '../utils/appLock';
 import {
   AudioBridge,
   audioManager,
@@ -43,6 +48,7 @@ import {
   round2,
   toIsoDate,
 } from '../utils/calculations';
+import { setHapticsEnabled } from '../utils/haptics';
 import { isRtlLanguage, LANGUAGES } from '../utils/i18n';
 import {
   applyExplicitChannelSoundChange,
@@ -103,9 +109,19 @@ function migrateSettings(raw?: Partial<AppSettings>): AppSettings {
     theme,
     accentPreset,
     defaultTab,
+    lastSelectedCategoryId:
+      typeof raw?.lastSelectedCategoryId === 'string' && raw.lastSelectedCategoryId.trim()
+        ? raw.lastSelectedCategoryId
+        : undefined,
     monthlyBudget,
     usdToSarRate,
     customRates: raw?.customRates || {},
+    ratesLastUpdated:
+      typeof raw?.ratesLastUpdated === 'string' ? raw.ratesLastUpdated : undefined,
+    ratesSource:
+      raw?.ratesSource === 'online' || raw?.ratesSource === 'manual'
+        ? raw.ratesSource
+        : 'default',
     onboardingCompleted: Boolean(raw?.onboardingCompleted),
     notificationTime:
       typeof raw?.notificationTime === 'string' && /^\d{2}:\d{2}$/.test(raw.notificationTime)
@@ -113,7 +129,44 @@ function migrateSettings(raw?: Partial<AppSettings>): AppSettings {
         : '10:00',
     sounds: migrateSoundSettings(raw?.sounds),
     widgets: migrateWidgetSettings(raw?.widgets),
+    appLock: migrateAppLockSettings(raw?.appLock),
   };
+}
+
+function migratePaymentMethods(rawMethods?: PaymentMethod[]): PaymentMethod[] {
+  if (!Array.isArray(rawMethods) || rawMethods.length === 0) {
+    return DEFAULT_PAYMENT_METHODS.map((pm) => ({ ...pm }));
+  }
+  return rawMethods
+    .filter((pm): pm is PaymentMethod => Boolean(pm && typeof pm === 'object' && pm.id))
+    .map((pm) => ({
+      ...pm,
+      nameAr: pm.nameAr || pm.nameEn || 'Card',
+      nameEn: pm.nameEn || pm.nameAr || 'Card',
+      icon: pm.icon || 'credit_score',
+      color: pm.color || 'mint',
+    }));
+}
+
+function inferPaymentMethodId(
+  legacyText: string | undefined,
+  paymentMethods: PaymentMethod[]
+): string | undefined {
+  const norm = legacyText?.trim().toLowerCase();
+  if (!norm) return undefined;
+  const direct = paymentMethods.find(
+    (pm) =>
+      pm.nameAr.toLowerCase() === norm ||
+      pm.nameEn.toLowerCase() === norm ||
+      pm.id.toLowerCase() === norm
+  );
+  if (direct) return direct.id;
+  if (norm.includes('mada') || norm.includes('مدى')) return 'mada';
+  if (norm.includes('travel') || norm.includes('السفر')) return 'travel_card';
+  if (norm.includes('stc')) return 'stc_pay';
+  if (norm.includes('apple')) return 'apple_pay';
+  if (norm.includes('visa') || norm.includes('master')) return 'visa_mastercard';
+  return undefined;
 }
 
 function migrateCategories(rawCats?: Category[]): Category[] {
@@ -169,6 +222,7 @@ function findEarliestPaidMonthIso(
 function migrateItems(
   rawItems: SubscriptionItem[],
   paidRecords?: PaidRecords,
+  paymentMethods: PaymentMethod[] = DEFAULT_PAYMENT_METHODS,
   now: Date = new Date()
 ): SubscriptionItem[] {
   const todayIso = getTodayIso(now);
@@ -254,6 +308,11 @@ function migrateItems(
         }
       }
 
+      const matchedPaymentMethodId =
+        it.paymentMethodId && paymentMethods.some((pm) => pm.id === it.paymentMethodId)
+          ? it.paymentMethodId
+          : inferPaymentMethodId(it.paymentMethod, paymentMethods);
+
       return {
         ...it,
         cycle,
@@ -261,6 +320,7 @@ function migrateItems(
         endDate,
         renewalDate: isPrepaidCycle(cycle) && endDate ? endDate : renewalDate,
         status,
+        paymentMethodId: matchedPaymentMethodId,
       };
     });
 }
@@ -272,7 +332,7 @@ function loadInitialState(): AppState {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       // Strictly additive, non-destructive migration:
       // NEVER wipe, reset, or overwrite existing user subscriptions, categories,
-      // paid records, or settings across any future app version upgrade.
+      // payment methods, paid records, or settings across any future app version upgrade.
       if (parsed && typeof parsed === 'object') {
         const hasItemsArray = Array.isArray(parsed.items);
         const hasCategoriesArray = Array.isArray(parsed.categories);
@@ -290,14 +350,18 @@ function loadInitialState(): AppState {
               : CLEAN_START_VERSION;
 
           const nextPaidRecords = hasPaidObject ? { ...parsed.paidRecords! } : {};
+          const nextPaymentMethods = migratePaymentMethods(parsed.paymentMethods);
 
           return {
             version: nextVersion,
             schemaTag: CLEAN_START_SCHEMA_TAG,
-            items: hasItemsArray ? migrateItems(parsed.items!, nextPaidRecords) : [],
+            items: hasItemsArray
+              ? migrateItems(parsed.items!, nextPaidRecords, nextPaymentMethods)
+              : [],
             categories: hasCategoriesArray
               ? migrateCategories(parsed.categories)
               : DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+            paymentMethods: nextPaymentMethods,
             paidRecords: nextPaidRecords,
             settings: migrateSettings(parsed.settings),
           };
@@ -312,6 +376,7 @@ function loadInitialState(): AppState {
     ...empty,
     version: CLEAN_START_VERSION,
     schemaTag: CLEAN_START_SCHEMA_TAG,
+    paymentMethods: migratePaymentMethods(empty.paymentMethods),
     settings: migrateSettings(empty.settings),
   };
 }
@@ -325,11 +390,12 @@ export function useAppStore() {
     persistState(state);
   }, [state]);
 
-  // Keep AudioManager synced with persisted sound preferences (never plays audio on launch/sync)
+  // Keep AudioManager & Haptics synced with persisted sound/haptics preferences (never plays audio on launch/sync)
   useEffect(() => {
     const soundSettings = migrateSoundSettings(state.settings.sounds);
     audioManager.setSettings(soundSettings);
     audioManager.preload();
+    setHapticsEnabled(soundSettings.hapticsEnabled ?? soundSettings.internalEnabled);
   }, [state.settings.sounds]);
 
   // Sync HTML dir, lang & title across all 10 languages
@@ -375,7 +441,7 @@ export function useAppStore() {
         });
       }
 
-      const barColor = shouldBeDark ? '#111110' : '#F7F7F5';
+      const barColor = shouldBeDark ? '#000000' : '#F6F7F8';
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
         themeMeta.setAttribute('content', barColor);
@@ -435,6 +501,7 @@ export function useAppStore() {
     state.items,
     state.paidRecords,
     state.categories,
+    state.paymentMethods,
     state.settings.theme,
     state.settings.accentPreset,
     state.settings.language,
@@ -759,6 +826,144 @@ export function useAppStore() {
     });
   }, []);
 
+  const reorderCategories = useCallback((fromIndex: number, toIndex: number) => {
+    setState((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.categories.length ||
+        toIndex >= prev.categories.length ||
+        fromIndex === toIndex
+      ) {
+        return prev;
+      }
+      const next = [...prev.categories];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return {
+        ...prev,
+        categories: next,
+      };
+    });
+  }, []);
+
+  const addPaymentMethod = useCallback((pm: Omit<PaymentMethod, 'id'>): PaymentMethod => {
+    const newPm: PaymentMethod = {
+      ...pm,
+      id: `pm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    setState((prev) => ({
+      ...prev,
+      paymentMethods: [...prev.paymentMethods, newPm],
+    }));
+    return newPm;
+  }, []);
+
+  const updatePaymentMethod = useCallback(
+    (pmId: string, updates: Partial<PaymentMethod>) => {
+      setState((prev) => ({
+        ...prev,
+        paymentMethods: prev.paymentMethods.map((pm) =>
+          pm.id === pmId ? { ...pm, ...updates } : pm
+        ),
+      }));
+    },
+    []
+  );
+
+  const deletePaymentMethod = useCallback((pmId: string) => {
+    setState((prev) => ({
+      ...prev,
+      paymentMethods: prev.paymentMethods.filter((pm) => pm.id !== pmId),
+      items: prev.items.map((it) =>
+        it.paymentMethodId === pmId
+          ? { ...it, paymentMethodId: undefined, paymentMethod: undefined }
+          : it
+      ),
+    }));
+  }, []);
+
+  const updateAppLockSettings = useCallback((updates: Partial<AppLockSettings>) => {
+    setState((prev) => {
+      const current = migrateAppLockSettings(prev.settings.appLock);
+      const nextLock = migrateAppLockSettings({
+        ...current,
+        ...updates,
+      });
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          appLock: nextLock,
+        },
+      };
+    });
+  }, []);
+
+  const applyOnlineExchangeRates = useCallback(
+    (rates: Record<string, number>, updatedAt: string) => {
+      setState((prev) => {
+        const nextCustom = {
+          ...(prev.settings.customRates || {}),
+          ...rates,
+        };
+        const nextUsdToSar =
+          typeof rates.SAR === 'number' && rates.SAR > 0
+            ? Number(rates.SAR.toFixed(4))
+            : prev.settings.usdToSarRate;
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            customRates: nextCustom,
+            usdToSarRate: nextUsdToSar,
+            ratesLastUpdated: updatedAt,
+            ratesSource: 'online',
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const updateManualCurrencyRate = useCallback(
+    (foreignCode: string, unitsInBase: number) => {
+      setState((prev) => {
+        const { customRates, usdToSarRate } = computeUpdatedRatesForPair({
+          foreignCode,
+          baseCode: prev.settings.currency,
+          unitsInBase,
+          currentUsdToSarRate: prev.settings.usdToSarRate,
+          currentCustomRates: prev.settings.customRates,
+        });
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            customRates,
+            usdToSarRate,
+            ratesLastUpdated: new Date().toISOString(),
+            ratesSource: 'manual',
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const resetExchangeRates = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        customRates: {},
+        usdToSarRate: 3.75,
+        ratesLastUpdated: undefined,
+        ratesSource: 'default',
+      },
+    }));
+  }, []);
+
   const updateSettings = useCallback((updates: Partial<AppSettings>) => {
     setState((prev) => {
       const nextSettings: AppSettings = { ...prev.settings, ...updates };
@@ -921,6 +1126,7 @@ export function useAppStore() {
         schemaTag: CLEAN_START_SCHEMA_TAG,
         items: [],
         categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+        paymentMethods: DEFAULT_PAYMENT_METHODS.map((pm) => ({ ...pm })),
         paidRecords: {},
       };
       persistState(nextState);
@@ -932,7 +1138,15 @@ export function useAppStore() {
   }, []);
 
   const exportBackup = useCallback((): string => {
-    return JSON.stringify(state, null, 2);
+    // Strip device-local PIN hash from exported backup so restoring never locks another device
+    const safeState: AppState = {
+      ...state,
+      settings: {
+        ...state.settings,
+        appLock: undefined,
+      },
+    };
+    return JSON.stringify(safeState, null, 2);
   }, [state]);
 
   const importBackup = useCallback((jsonStr: string): boolean => {
@@ -940,14 +1154,21 @@ export function useAppStore() {
       const parsed = JSON.parse(jsonStr) as Partial<AppState>;
       if (!parsed || !Array.isArray(parsed.items)) return false;
       const nextPaid = parsed.paidRecords || {};
+      const nextPaymentMethods = migratePaymentMethods(parsed.paymentMethods);
       setState((prev) => ({
         version: CLEAN_START_VERSION,
         schemaTag: CLEAN_START_SCHEMA_TAG,
-        items: migrateItems(parsed.items!, nextPaid),
+        items: migrateItems(parsed.items!, nextPaid, nextPaymentMethods),
         categories: migrateCategories(parsed.categories),
+        paymentMethods: nextPaymentMethods,
         paidRecords: nextPaid,
         settings: parsed.settings
-          ? { ...migrateSettings(parsed.settings), onboardingCompleted: true }
+          ? {
+              ...migrateSettings(parsed.settings),
+              // Keep current device's local appLock configuration untouched on restore
+              appLock: migrateAppLockSettings(prev.settings.appLock),
+              onboardingCompleted: true,
+            }
           : prev.settings,
       }));
       return true;
@@ -968,7 +1189,15 @@ export function useAppStore() {
     addCategory,
     updateCategory,
     deleteCategory,
+    reorderCategories,
+    addPaymentMethod,
+    updatePaymentMethod,
+    deletePaymentMethod,
     updateSettings,
+    updateAppLockSettings,
+    applyOnlineExchangeRates,
+    updateManualCurrencyRate,
+    resetExchangeRates,
     updateSoundSettings,
     updateExternalSound,
     restoreDefaultSounds,

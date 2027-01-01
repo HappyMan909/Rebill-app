@@ -3,6 +3,7 @@ import type {
   AppSettings,
   Category,
   PaidRecords,
+  PaymentMethod,
   ReportPeriod,
   SubscriptionItem,
 } from '../types';
@@ -16,6 +17,7 @@ interface PdfExportModalProps {
   isOpen: boolean;
   items: SubscriptionItem[];
   categories: Category[];
+  paymentMethods: PaymentMethod[];
   paidRecords: PaidRecords;
   settings: AppSettings;
   onClose: () => void;
@@ -31,6 +33,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
   isOpen,
   items,
   categories,
+  paymentMethods,
   paidRecords,
   settings,
   onClose,
@@ -64,11 +67,18 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
     setErrorMsg(null);
     hapticLight();
     try {
-      await generateAndSharePdfReport(items, categories, paidRecords, settings, {
-        period,
-        customStart,
-        customEnd,
-      });
+      await generateAndSharePdfReport(
+        items,
+        categories,
+        paidRecords,
+        settings,
+        {
+          period,
+          customStart,
+          customEnd,
+        },
+        paymentMethods
+      );
       hapticSuccess();
       onClose();
     } catch {
@@ -87,14 +97,14 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
       >
         <div
           className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-2 sm:hidden"
@@ -103,7 +113,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
 
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-xl bg-coral/15 text-coral dark:bg-dark-coral/40 dark:text-dark-on-coral inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-xl bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark inline-flex items-center justify-center shrink-0">
               <AppIcon name="picture_as_pdf" size={20} />
             </span>
             <div>
@@ -139,8 +149,8 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
                 }}
                 className={`flex items-center gap-2 px-3.5 py-3 rounded-xl border font-label text-label-md transition-all ${
                   active
-                    ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] border-light-primary dark:border-[#F7F7F5] shadow-sm'
-                    : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant/70 dark:border-dark-border'
+                    ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface border-light-primary dark:border-dark-on-surface shadow-sm dark:shadow-none'
+                    : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border'
                 }`}
               >
                 <AppIcon name={p.icon} size={17} />
@@ -179,7 +189,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
         )}
 
         {/* Date Range Summary Pill */}
-        <div className="px-3.5 py-2.5 rounded-xl bg-sky/45 dark:bg-dark-sky/70 text-on-sky dark:text-dark-on-sky flex items-center justify-between gap-2">
+        <div className="px-3.5 py-2.5 rounded-xl bg-blue-tint-light dark:bg-blue-tint-dark text-blue-light dark:text-blue-dark border border-blue/15 dark:border-blue-dark/20 flex items-center justify-between gap-2">
           <span className="font-label text-[12px]">{t.reportRangeLabel}</span>
           <span className="font-label text-[12px] font-bold tabular-nums">{rangePreview}</span>
         </div>
@@ -191,7 +201,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
         )}
 
         {errorMsg && (
-          <p className="font-label text-[12px] text-coral dark:text-[#FF8A86] text-center">
+          <p className="font-label text-[12px] text-coral-light dark:text-coral-dark text-center">
             {errorMsg}
           </p>
         )}
@@ -200,7 +210,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
           type="button"
           disabled={exporting}
           onClick={handleGenerate}
-          className="w-full rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] py-4 px-6 font-label text-label-lg shadow-md inline-flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
+          className="w-full rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface py-4 px-6 font-label text-label-lg shadow-md dark:shadow-none inline-flex items-center justify-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
         >
           <AppIcon name={exporting ? 'hourglass_top' : 'ios_share'} size={19} />
           <span>{exporting ? t.generatingPdf : t.exportPdfCta}</span>

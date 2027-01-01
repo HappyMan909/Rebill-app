@@ -3,7 +3,7 @@ import {
   getCurrencyConfig,
   getCurrencySymbol,
 } from '../data/currencies';
-import type { BillingCycle, Language } from '../types';
+import type { BillingCycle, Language, PaymentMethod } from '../types';
 import { AR } from './locales/ar';
 import { DE } from './locales/de';
 import { EN } from './locales/en';
@@ -148,6 +148,21 @@ export function getDefaultCategoryName(
   if (categoryId === 'debts') return t.catPayments;
   if (categoryId === 'apps') return t.catApps;
   return lang === 'ar' ? fallbackAr : fallbackEn || fallbackAr;
+}
+
+export function getPaymentMethodName(
+  pm: Pick<PaymentMethod, 'id' | 'nameAr' | 'nameEn' | 'isDefault'>,
+  lang: Language
+): string {
+  const t = getTranslations(lang);
+  if (pm.isDefault) {
+    if (pm.id === 'mada') return t.pmMada;
+    if (pm.id === 'travel_card') return t.pmTravelCard;
+    if (pm.id === 'stc_pay') return t.pmStcPay;
+    if (pm.id === 'apple_pay') return t.pmApplePay;
+    if (pm.id === 'visa_mastercard') return t.pmVisaMastercard;
+  }
+  return lang === 'ar' ? pm.nameAr || pm.nameEn : pm.nameEn || pm.nameAr;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationDict> = {

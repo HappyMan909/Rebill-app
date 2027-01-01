@@ -1,18 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type BrandPreset,
   CUSTOM_BADGE_COLORS,
   CUSTOM_EMOJIS,
+  getFaviconUrl,
   resolveBrand,
   searchBrands,
 } from '../data/brands';
-import { PAYMENT_METHOD_SUGGESTIONS } from '../data/seed';
+import {
+  CATEGORY_COLOR_KEYS,
+  getCategoryTheme,
+  resolveBadgeTokenFromHex,
+} from '../data/palette';
+import { PAYMENT_METHOD_ICON_OPTIONS } from '../data/seed';
 import type {
   BillingCycle,
   Category,
+  CategoryColorKey,
   ItemCurrency,
   Language,
   LogoMode,
+  PaymentMethod,
   SubscriptionItem,
   SubscriptionStatus,
 } from '../types';
@@ -36,11 +44,12 @@ import {
   formatMoney,
   getCurrencySymbol,
   getDefaultCategoryName,
+  getPaymentMethodName,
   getTranslations,
 } from '../utils/i18n';
 import { requestNotificationPermission } from '../utils/notifications';
 import { useScrollLock } from '../utils/useScrollLock';
-import { AppIcon } from './AppIcon';
+import { AppIcon, extractLastGrapheme } from './AppIcon';
 import { BrandLogo } from './BrandLogo';
 import { CurrencyPickerModal } from './CurrencyPickerModal';
 
@@ -52,6 +61,7 @@ interface AddEditSheetProps {
   renewMode?: boolean;
   defaultCategoryId?: string;
   categories: Category[];
+  paymentMethods: PaymentMethod[];
   lang: Language;
   currency: string;
   usdToSarRate: number;
@@ -62,6 +72,7 @@ interface AddEditSheetProps {
     data: Omit<SubscriptionItem, 'id' | 'createdAt'>,
     existingId?: string
   ) => boolean | void;
+  onAddPaymentMethod?: (pm: Omit<PaymentMethod, 'id'>) => PaymentMethod;
   onDelete?: (id: string) => void;
   onTogglePaidCurrentMonth?: (id: string) => void;
 }
@@ -72,6 +83,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   renewMode = false,
   defaultCategoryId,
   categories,
+  paymentMethods,
   lang,
   currency,
   usdToSarRate,
@@ -79,6 +91,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   isPaidCurrentMonth = false,
   onClose,
   onSave,
+  onAddPaymentMethod,
   onDelete,
   onTogglePaidCurrentMonth,
 }) => {
@@ -101,9 +114,15 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   const [logoMode, setLogoMode] = useState<LogoMode>('auto');
   const [customEmoji, setCustomEmoji] = useState('💳');
   const [customColorIdx, setCustomColorIdx] = useState(0);
+  const customEmojiInputRef = useRef<HTMLInputElement>(null);
 
   // Notes, payment method, status, reminders
+  const [paymentMethodId, setPaymentMethodId] = useState<string | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [showQuickAddPm, setShowQuickAddPm] = useState(false);
+  const [newPmName, setNewPmName] = useState('');
+  const [newPmIcon, setNewPmIcon] = useState('credit_score');
+  const [newPmColor, setNewPmColor] = useState<CategoryColorKey>('mint');
   const [notes, setNotes] = useState('');
   const [status, setStatus] = useState<SubscriptionStatus>('active');
   const [reminderEnabled, setReminderEnabled] = useState(true);
@@ -122,6 +141,10 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setConfirmDelete(false);
+    setShowQuickAddPm(false);
+    setNewPmName('');
+    setNewPmIcon('credit_score');
+    setNewPmColor('mint');
     const today = getTodayIso();
 
     if (editingItem) {
@@ -136,6 +159,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       setCycle(normalizedCycle);
       setCategoryId(editingItem.categoryId);
       setLogoMode(editingItem.logoMode || 'auto');
+      setPaymentMethodId(editingItem.paymentMethodId);
       setPaymentMethod(editingItem.paymentMethod || '');
       setNotes(editingItem.notes || '');
       setReminderEnabled(editingItem.reminderEnabled !== false);
@@ -183,9 +207,10 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
       if (editingItem.customBadge) {
         setCustomEmoji(editingItem.customBadge.emoji);
-        const foundIdx = CUSTOM_BADGE_COLORS.findIndex(
-          (c) => c.bg === editingItem.customBadge?.bgColor
-        );
+        const matchedToken = resolveBadgeTokenFromHex(editingItem.customBadge.bgColor);
+        const foundIdx = matchedToken
+          ? CUSTOM_BADGE_COLORS.findIndex((c) => c.id === matchedToken.id)
+          : CUSTOM_BADGE_COLORS.findIndex((c) => c.bg === editingItem.customBadge?.bgColor);
         setCustomColorIdx(foundIdx >= 0 ? foundIdx : 0);
       } else {
         setCustomEmoji('💳');
@@ -223,6 +248,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       setLogoMode('auto');
       setCustomEmoji('💳');
       setCustomColorIdx(0);
+      setPaymentMethodId(undefined);
       setPaymentMethod('');
       setNotes('');
       setStatus('active');
@@ -240,7 +266,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
     [serviceInput, websiteInput]
   );
 
-  const quickSuggestions = useMemo(() => searchBrands(serviceInput, 10), [serviceInput]);
+  const quickSuggestions = useMemo(() => searchBrands(serviceInput, 14), [serviceInput]);
 
   // Quick currency pills: always include app's main currency + USD + active itemCurrency
   const quickCurrencies = useMemo(() => {
@@ -402,8 +428,21 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       )
     : 0;
 
-  const paymentSuggestions =
-    lang === 'ar' ? PAYMENT_METHOD_SUGGESTIONS.ar : PAYMENT_METHOD_SUGGESTIONS.en;
+  const handleQuickAddPaymentMethod = () => {
+    const cleaned = newPmName.trim();
+    if (!cleaned || !onAddPaymentMethod) return;
+    const created = onAddPaymentMethod({
+      nameAr: cleaned,
+      nameEn: cleaned,
+      icon: newPmIcon,
+      color: newPmColor,
+    });
+    setPaymentMethodId(created.id);
+    setPaymentMethod(cleaned);
+    setNewPmName('');
+    setShowQuickAddPm(false);
+    hapticSuccess();
+  };
 
   const effectivePrepaidEnd =
     cycle === 'prepaid'
@@ -462,6 +501,13 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       finalEndDate = addMonthsClamped(finalStartDate, totalInst - 1);
     }
 
+    const selectedPmObj = paymentMethodId
+      ? paymentMethods.find((pm) => pm.id === paymentMethodId)
+      : undefined;
+    const resolvedPaymentLabel = selectedPmObj
+      ? getPaymentMethodName(selectedPmObj, lang)
+      : paymentMethod.trim() || undefined;
+
     const payload: Omit<SubscriptionItem, 'id' | 'createdAt'> = {
       name: cleanedName,
       website: finalDomain,
@@ -478,7 +524,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
       brandTextColor: resolved.textColor,
       brandShort: resolved.short,
       status: renewMode ? 'active' : status,
-      paymentMethod: paymentMethod.trim() || undefined,
+      paymentMethodId: selectedPmObj?.id,
+      paymentMethod: resolvedPaymentLabel,
       notes: notes.trim() || undefined,
       reminderEnabled,
       reminderDaysBefore: Math.max(0, Math.min(30, reminderDays)),
@@ -529,7 +576,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
+        className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
         onClick={onClose}
       >
         <div
@@ -537,7 +584,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
           aria-modal="true"
           aria-labelledby="sheet-title"
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md max-h-[92vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 pb-8 shadow-2xl border-t border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
+          className="w-full max-w-md max-h-[92vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 pb-8 shadow-2xl dark:shadow-none border-t border-light-outline-variant dark:border-dark-border flex flex-col gap-5 animate-sheet-enter"
         >
           <div
             className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-1 shrink-0"
@@ -598,7 +645,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-[#F7F7F5] transition-colors">
+              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-dark-on-surface transition-colors">
                 <BrandLogo
                   name={serviceInput || '?'}
                   website={websiteInput}
@@ -642,13 +689,29 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                         hapticLight();
                         applyPreset(preset);
                       }}
-                      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-card-low hover:bg-light-surface-container dark:hover:bg-dark-card-high border border-light-outline-variant/60 dark:border-dark-border font-label text-[11px] text-light-on-surface dark:text-dark-on-surface transition-colors"
+                      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-card-low hover:bg-light-surface-container dark:hover:bg-dark-card-high border border-light-outline-variant dark:border-dark-border font-label text-[11px] text-light-on-surface dark:text-dark-on-surface transition-colors"
                     >
-                      <img
-                        src={preset.localLogo}
-                        alt=""
-                        className="w-4 h-4 rounded-[4px] object-contain shrink-0"
-                      />
+                      {preset.localLogo ? (
+                        <img
+                          src={preset.localLogo}
+                          alt=""
+                          className="w-4 h-4 rounded-[4px] object-contain shrink-0"
+                        />
+                      ) : (
+                        <span
+                          className="w-4 h-4 rounded-[4px] inline-flex items-center justify-center text-[8px] font-bold shrink-0 overflow-hidden"
+                          style={{ backgroundColor: preset.bgColor, color: preset.textColor }}
+                        >
+                          <img
+                            src={getFaviconUrl(preset.domain)}
+                            alt=""
+                            className="w-full h-full object-contain bg-white"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        </span>
+                      )}
                       <span>{lang === 'ar' ? preset.nameAr : preset.name}</span>
                     </button>
                   ))}
@@ -656,20 +719,57 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               )}
 
               {logoMode === 'custom' && (
-                <div className="animate-popover-enter p-3 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/70 dark:border-dark-border flex flex-col gap-3 mt-1">
+                <div className="animate-popover-enter p-3 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border flex flex-col gap-3 mt-1">
                   <div>
-                    <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
-                      {t.chooseEmoji}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {t.chooseEmoji}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => customEmojiInputRef.current?.focus()}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border font-label text-[10.5px] font-semibold text-light-on-surface dark:text-dark-on-surface"
+                      >
+                        <AppIcon name="smile_plus" size={12} />
+                        <span>{t.customEmojiLabel}</span>
+                      </button>
+                    </div>
+
+                    {/* Open Custom Emoji Keyboard Input */}
+                    <div className="flex items-center gap-2 mb-2.5">
+                      <span className="w-9 h-9 rounded-lg bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center text-lg shrink-0">
+                        {customEmoji}
+                      </span>
+                      <input
+                        ref={customEmojiInputRef}
+                        type="text"
+                        defaultValue=""
+                        onChange={(e) => {
+                          const picked = extractLastGrapheme(e.target.value);
+                          if (picked) {
+                            setCustomEmoji(picked);
+                            e.currentTarget.value = '';
+                          }
+                        }}
+                        placeholder={t.customEmojiPlaceholder}
+                        aria-label={t.customEmojiLabel}
+                        className="flex-1 min-w-0 rounded-lg bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-dark-on-surface focus:ring-0 font-body text-[12px] text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant px-3 py-2"
+                      />
+                    </div>
+
+                    {/* Expanded 32-Emoji Curated Grid */}
                     <div className="grid grid-cols-8 gap-1.5">
                       {CUSTOM_EMOJIS.map((em) => (
                         <button
                           key={em}
                           type="button"
-                          onClick={() => setCustomEmoji(em)}
+                          onClick={() => {
+                            hapticLight();
+                            setCustomEmoji(em);
+                          }}
                           className={`h-8 rounded-lg inline-flex items-center justify-center text-base transition-transform ${
                             customEmoji === em
-                              ? 'bg-light-primary/15 dark:bg-white/15 ring-2 ring-light-primary dark:ring-[#F7F7F5] scale-105'
+                              ? 'bg-light-primary/15 dark:bg-white/15 ring-2 ring-light-primary dark:ring-dark-on-surface scale-105'
                               : 'bg-light-surface-container-lowest dark:bg-dark-card'
                           }`}
                         >
@@ -679,24 +779,39 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                     </div>
                   </div>
                   <div>
-                    <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
+                    <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2">
                       {t.chooseColor}
                     </span>
-                    <div className="flex items-center gap-2">
-                      {CUSTOM_BADGE_COLORS.map((col, idx) => (
-                        <button
-                          key={col.id}
-                          type="button"
-                          onClick={() => setCustomColorIdx(idx)}
-                          className={`w-7 h-7 rounded-full transition-transform ${
-                            customColorIdx === idx
-                              ? 'ring-2 ring-light-primary dark:ring-[#F7F7F5] ring-offset-2 dark:ring-offset-dark-card-low scale-110'
-                              : 'border border-light-outline-variant dark:border-dark-border'
-                          }`}
-                          style={{ backgroundColor: col.bg }}
-                          aria-label={col.id}
-                        />
-                      ))}
+                    <div className="grid grid-cols-7 gap-2 justify-items-center py-0.5">
+                      {CUSTOM_BADGE_COLORS.map((col, idx) => {
+                        const selected = customColorIdx === idx;
+                        return (
+                          <button
+                            key={col.id}
+                            type="button"
+                            onClick={() => {
+                              hapticLight();
+                              setCustomColorIdx(idx);
+                            }}
+                            className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-transform ${col.swatchBg} ${
+                              selected
+                                ? 'ring-2 ring-light-primary dark:ring-dark-on-surface ring-offset-2 ring-offset-light-surface-container-low dark:ring-offset-dark-card-low scale-110'
+                                : 'border border-black/10 dark:border-white/10 hover:scale-105'
+                            }`}
+                            aria-label={col.id}
+                            aria-pressed={selected}
+                          >
+                            {selected && (
+                              <AppIcon
+                                name="check"
+                                size={14}
+                                strokeWidth={2.8}
+                                className={col.checkText}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -749,7 +864,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-baseline justify-between gap-3 px-4 py-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-[#F7F7F5]">
+              <div className="flex items-baseline justify-between gap-3 px-4 py-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-dark-on-surface">
                 <input
                   id="price-input"
                   type="number"
@@ -820,8 +935,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
             {/* Installment Plan Details (Instant Reactive Math) */}
             {cycle === 'installment' && (
-              <section className="animate-popover-enter rounded-2xl bg-peach/40 dark:bg-dark-peach/65 border border-peach dark:border-dark-on-peach/20 p-4 flex flex-col gap-3.5 text-center">
-                <div className="flex items-center justify-center gap-2 text-on-peach dark:text-dark-on-peach">
+              <section className="animate-popover-enter rounded-xl bg-coral-tint-light/55 dark:bg-dark-card-low border border-coral/20 dark:border-coral-dark/30 p-4 flex flex-col gap-3.5 text-center">
+                <div className="flex items-center justify-center gap-2 text-coral-light dark:text-coral-dark">
                   <AppIcon name="credit_score" size={17} />
                   <span className="font-title text-title-md">{t.paymentPlanDetails}</span>
                 </div>
@@ -831,13 +946,13 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   <div className="flex flex-col items-center">
                     <label
                       htmlFor="total-installments-input"
-                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                      className="block w-full text-center font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5"
                     >
                       {t.totalInstallments}
                     </label>
                     <div
                       dir="ltr"
-                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20"
+                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border"
                     >
                       <button
                         type="button"
@@ -875,13 +990,13 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   <div className="flex flex-col items-center">
                     <label
                       htmlFor="paid-installments-input"
-                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                      className="block w-full text-center font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5"
                     >
                       {t.paidInstallments}
                     </label>
                     <div
                       dir="ltr"
-                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20"
+                      className="w-full flex items-center justify-between gap-1 p-1 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border"
                     >
                       <button
                         type="button"
@@ -919,7 +1034,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   <div className="flex flex-col items-center">
                     <label
                       htmlFor="total-debt-input"
-                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                      className="block w-full text-center font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5"
                     >
                       {t.totalPlanAmount} ({itemSym})
                     </label>
@@ -933,7 +1048,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                       value={totalDebtInput}
                       onChange={(e) => handleTotalDebtInputChange(e.target.value)}
                       placeholder="1800"
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
+                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
                     />
                   </div>
 
@@ -941,7 +1056,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   <div className="flex flex-col items-center">
                     <label
                       htmlFor="paid-debt-input"
-                      className="block w-full text-center font-label text-[11px] text-on-peach/80 dark:text-dark-on-peach/80 mb-1.5"
+                      className="block w-full text-center font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5"
                     >
                       {t.paidSoFar} ({itemSym})
                     </label>
@@ -955,13 +1070,13 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                       value={paidDebtInput}
                       onChange={(e) => setPaidDebtInput(e.target.value)}
                       placeholder="0"
-                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-peach/20 dark:border-dark-on-peach/20 font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
+                      className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border font-num text-body-md text-center text-light-on-surface dark:text-dark-on-surface px-3 py-2 tabular-nums"
                     />
                   </div>
                 </div>
 
                 {/* Live Remaining & Final Installment Date Summary */}
-                <div className="flex flex-col gap-1 pt-2 border-t border-on-peach/15 dark:border-dark-on-peach/20 text-[11px] font-label text-on-peach/90 dark:text-dark-on-peach/90 tabular-nums">
+                <div className="flex flex-col gap-1 pt-2 border-t border-coral/15 dark:border-dark-border text-[11px] font-label text-coral-light dark:text-coral-dark tabular-nums">
                   <span>
                     {t.installmentRemainingSummary(
                       installmentRemainingCount,
@@ -969,7 +1084,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                     )}
                   </span>
                   {installmentFinalDate && (
-                    <span className="opacity-85">
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {t.installmentFinalDateLabel(formatFullDate(installmentFinalDate, lang))}
                     </span>
                   )}
@@ -979,15 +1094,15 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
             {/* Prepaid / Fixed-Term Pass Details */}
             {cycle === 'prepaid' && (
-              <section className="animate-popover-enter rounded-2xl bg-sky/45 dark:bg-dark-sky/75 border border-sky dark:border-dark-on-sky/20 p-4 flex flex-col gap-3.5">
-                <div className="flex items-center justify-center gap-2 text-on-sky dark:text-dark-on-sky">
+              <section className="animate-popover-enter rounded-xl bg-blue-tint-light/60 dark:bg-dark-card-low border border-blue/20 dark:border-blue-dark/30 p-4 flex flex-col gap-3.5">
+                <div className="flex items-center justify-center gap-2 text-blue-light dark:text-blue-dark">
                   <AppIcon name="hourglass_top" size={17} />
                   <span className="font-title text-title-md">{t.prepaidPlanDetails}</span>
                 </div>
 
                 {/* Duration Presets */}
                 <div className="flex flex-col gap-1.5">
-                  <span className="font-label text-[11px] text-on-sky/80 dark:text-dark-on-sky/80">
+                  <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {t.durationLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1008,8 +1123,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                           onClick={() => handlePrepaidPresetSelect(opt.id)}
                           className={`px-3 py-1.5 rounded-full font-label text-[11px] font-semibold transition-all ${
                             active
-                              ? 'bg-on-sky text-white dark:bg-dark-on-sky dark:text-[#102845] shadow-xs'
-                              : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-on-sky/15 dark:border-dark-on-sky/20'
+                              ? 'bg-blue text-white dark:bg-blue-dark dark:text-[#0B1F3F] shadow-xs dark:shadow-none'
+                              : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border'
                           }`}
                         >
                           {opt.label}
@@ -1021,9 +1136,9 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
                 {/* Purchase / Start Date + Expiration Date */}
                 <div className="grid grid-cols-1 gap-2.5">
-                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-sky/20 dark:border-dark-on-sky/20">
+                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border">
                     <div className="flex items-center gap-2">
-                      <AppIcon name="calendar_today" size={16} className="text-on-sky dark:text-dark-on-sky" />
+                      <AppIcon name="calendar_today" size={16} className="text-blue-light dark:text-blue-dark" />
                       <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
                         {t.purchaseDateLabel}
                       </span>
@@ -1042,9 +1157,9 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                     </div>
                   </div>
 
-                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-on-sky/20 dark:border-dark-on-sky/20">
+                  <div className="relative flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border">
                     <div className="flex items-center gap-2">
-                      <AppIcon name="event_available" size={16} className="text-on-sky dark:text-dark-on-sky" />
+                      <AppIcon name="event_available" size={16} className="text-blue-light dark:text-blue-dark" />
                       <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
                         {t.endDateLabel}
                       </span>
@@ -1066,8 +1181,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                 </div>
 
                 {/* Live Prepaid Reference Summary */}
-                <div className="rounded-xl bg-light-surface-container-lowest/85 dark:bg-dark-card/85 px-3 py-2.5 flex flex-col gap-1 border border-on-sky/15 dark:border-dark-on-sky/15">
-                  <p className="font-label text-[12px] font-semibold text-on-sky dark:text-dark-on-sky tabular-nums">
+                <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card px-3 py-2.5 flex flex-col gap-1 border border-light-outline-variant dark:border-dark-border">
+                  <p className="font-label text-[12px] font-semibold text-blue-light dark:text-blue-dark tabular-nums">
                     {Number.isFinite(parsedAmountPreview) && parsedAmountPreview > 0
                       ? `${t.paidUpfrontBadge(formatMoney(parsedAmountPreview, itemCurrency, lang))} • `
                       : ''}
@@ -1102,7 +1217,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                       }}
                       className={`rounded-full px-3.5 py-2 transition-all ${
                         selected
-                          ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] shadow-sm'
+                          ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface shadow-sm dark:shadow-none'
                           : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border'
                       }`}
                     >
@@ -1252,12 +1367,12 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   dir="ltr"
                   className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none ${
                     reminderEnabled
-                      ? 'bg-light-primary dark:bg-[#F7F7F5]'
+                      ? 'bg-light-primary dark:bg-dark-on-surface'
                       : 'bg-light-outline-variant dark:bg-dark-card-high'
                   }`}
                 >
                   <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#141413] shadow-sm transition-transform duration-200 ${
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-dark-surface shadow-sm dark:shadow-none transition-transform duration-200 ${
                       reminderEnabled ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   />
@@ -1285,8 +1400,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                           }}
                           className={`px-3 py-1 rounded-full font-label text-[11px] font-semibold transition-colors ${
                             active
-                              ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
-                              : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/60 dark:border-dark-border'
+                              ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
+                              : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
                           }`}
                         >
                           {opt.label}
@@ -1336,41 +1451,136 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
               )}
             </section>
 
-            {/* Optional Payment Method */}
+            {/* Optional Payment Method — Single-Row Horizontal Pill Selector + Quick Add */}
             <section className="flex flex-col gap-2">
-              <label
-                htmlFor="payment-method-input"
-                className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-              >
-                {t.paymentMethodLabel}
-              </label>
-              <input
-                id="payment-method-input"
-                type="text"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                placeholder={t.paymentMethodPlaceholder}
-                className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-[#F7F7F5] focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5"
-              />
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {paymentSuggestions.map((method) => {
-                  const active = paymentMethod === method;
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {t.paymentMethodOptionalLabel}
+              </span>
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                {paymentMethods.map((pm) => {
+                  const selected = paymentMethodId === pm.id;
+                  const token = getCategoryTheme(pm.color);
+                  const pmLabel = getPaymentMethodName(pm, lang);
                   return (
                     <button
-                      key={method}
+                      key={pm.id}
                       type="button"
-                      onClick={() => setPaymentMethod(active ? '' : method)}
-                      className={`px-2.5 py-1 rounded-full font-label text-[11px] transition-colors ${
-                        active
-                          ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
-                          : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/60 dark:border-dark-border'
+                      aria-pressed={selected}
+                      onClick={() => {
+                        hapticLight();
+                        if (selected) {
+                          setPaymentMethodId(undefined);
+                          setPaymentMethod('');
+                        } else {
+                          setPaymentMethodId(pm.id);
+                          setPaymentMethod(pmLabel);
+                        }
+                      }}
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 transition-all whitespace-nowrap ${
+                        selected
+                          ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface shadow-sm dark:shadow-none'
+                          : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border'
                       }`}
                     >
-                      {method}
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          selected ? 'bg-mint-dark dark:bg-mint-light' : token.swatchBg
+                        }`}
+                      />
+                      <AppIcon name={pm.icon} size={14} className={selected ? '' : token.badgeText} />
+                      <span className="font-label text-label-md">{pmLabel}</span>
                     </button>
                   );
                 })}
+
+                {onAddPaymentMethod && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticLight();
+                      setShowQuickAddPm((v) => !v);
+                    }}
+                    aria-expanded={showQuickAddPm}
+                    aria-label={t.addPaymentMethodTitle}
+                    className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full border transition-all active:scale-95 ${
+                      showQuickAddPm
+                        ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-on-surface dark:text-dark-surface dark:border-dark-on-surface'
+                        : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-dashed border-light-outline dark:border-dark-border'
+                    }`}
+                  >
+                    <AppIcon name={showQuickAddPm ? 'close' : 'add'} size={16} strokeWidth={2.4} />
+                  </button>
+                )}
               </div>
+
+              {showQuickAddPm && onAddPaymentMethod && (
+                <div className="animate-popover-enter p-3.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border flex flex-col gap-3 mt-1">
+                  <p className="font-label text-[12px] font-bold text-light-on-surface dark:text-dark-on-surface">
+                    {t.addPaymentMethodTitle}
+                  </p>
+                  <input
+                    type="text"
+                    value={newPmName}
+                    onChange={(e) => setNewPmName(e.target.value)}
+                    placeholder={t.paymentMethodNamePlaceholder}
+                    className="w-full rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-dark-on-surface focus:ring-0 font-body text-[13px] text-light-on-surface dark:text-dark-on-surface px-3.5 py-2"
+                  />
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                    {PAYMENT_METHOD_ICON_OPTIONS.map((ic) => (
+                      <button
+                        key={ic}
+                        type="button"
+                        onClick={() => {
+                          hapticLight();
+                          setNewPmIcon(ic);
+                        }}
+                        className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 border transition-colors ${
+                          newPmIcon === ic
+                            ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface border-light-primary dark:border-dark-on-surface'
+                            : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border'
+                        }`}
+                      >
+                        <AppIcon name={ic} size={16} />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-2 justify-items-center py-0.5">
+                    {CATEGORY_COLOR_KEYS.map((colKey) => {
+                      const token = getCategoryTheme(colKey);
+                      const selected = newPmColor === colKey;
+                      return (
+                        <button
+                          key={colKey}
+                          type="button"
+                          onClick={() => {
+                            hapticLight();
+                            setNewPmColor(colKey);
+                          }}
+                          aria-label={colKey}
+                          aria-pressed={selected}
+                          className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-transform ${token.swatchBg} ${
+                            selected
+                              ? 'ring-2 ring-light-primary dark:ring-dark-on-surface ring-offset-2 ring-offset-light-surface-container-low dark:ring-offset-dark-card-low scale-110'
+                              : 'border border-black/10 dark:border-white/10 hover:scale-105'
+                          }`}
+                        >
+                          {selected && (
+                            <AppIcon name="check" size={13} strokeWidth={2.8} className={token.checkText} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!newPmName.trim()}
+                    onClick={handleQuickAddPaymentMethod}
+                    className="w-full rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface py-2.5 font-label text-[12px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
+                  >
+                    {t.savePaymentMethod}
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* Optional Multi-line Notes */}
@@ -1387,7 +1597,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t.notesPlaceholder}
-                className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-[#F7F7F5] focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5 resize-none"
+                className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-dark-on-surface focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5 resize-none"
               />
             </section>
 
@@ -1423,7 +1633,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   }}
                   className={`w-full flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl border font-label text-label-md transition-colors ${
                     status === 'paused'
-                      ? 'bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter border-butter dark:border-dark-on-butter/20'
+                      ? 'bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark border-amber/25 dark:border-amber-dark/30'
                       : 'bg-light-surface-container-low dark:bg-dark-card-low border-light-outline-variant dark:border-dark-border text-light-on-surface dark:text-dark-on-surface'
                   }`}
                 >
@@ -1459,8 +1669,8 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-4 font-label text-label-md transition-all active:scale-95 shrink-0 ${
                     confirmDelete
-                      ? 'bg-coral text-on-coral shadow-md'
-                      : 'bg-light-surface-container-low dark:bg-dark-card-low text-coral dark:text-[#FF8A86] border border-coral/30 dark:border-[#FF8A86]/30'
+                      ? 'bg-coral text-white dark:bg-coral-dark dark:text-[#3B0B0C] shadow-md dark:shadow-none'
+                      : 'bg-light-surface-container-low dark:bg-dark-card-low text-coral-light dark:text-coral-dark border border-coral/30 dark:border-coral-dark/30'
                   }`}
                 >
                   <AppIcon name="delete" size={17} />
@@ -1470,7 +1680,7 @@ export const AddEditSheet: React.FC<AddEditSheetProps> = ({
 
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] px-6 py-4 shadow-md transition-transform active:scale-95"
+                className="flex-1 inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface px-6 py-4 shadow-md dark:shadow-none transition-transform active:scale-95"
               >
                 <span className="font-label text-label-lg">
                   {renewMode ? t.renewBtn : editingItem ? t.saveChanges : t.saveAdd}

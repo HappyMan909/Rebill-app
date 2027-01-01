@@ -7,11 +7,11 @@ import android.content.Context
 object WidgetUpdater {
 
     private val providerClasses = listOf(
-        RemainingCompactWidgetProvider::class.java,
-        NextUpSpotlightWidgetProvider::class.java,
-        UpcomingListWidgetProvider::class.java,
-        InsightsBentoWidgetProvider::class.java,
-        DashboardWidgetProvider::class.java
+        NextBillCountdownWidgetProvider::class.java,
+        MonthlyPulseWidgetProvider::class.java,
+        UpcomingAgendaWidgetProvider::class.java,
+        CategoriesBreakdownWidgetProvider::class.java,
+        InstallmentsProgressWidgetProvider::class.java
     )
 
     fun countActiveWidgets(context: Context): Int {
@@ -28,33 +28,33 @@ object WidgetUpdater {
         val manager = AppWidgetManager.getInstance(context)
         var updatedCount = 0
 
-        val remainingIds = manager.getAppWidgetIds(ComponentName(context, RemainingCompactWidgetProvider::class.java))
-        for (id in remainingIds) {
-            RemainingCompactWidgetProvider.updateWidget(context, manager, id)
+        val nextBillIds = manager.getAppWidgetIds(ComponentName(context, NextBillCountdownWidgetProvider::class.java))
+        for (id in nextBillIds) {
+            NextBillCountdownWidgetProvider.updateWidget(context, manager, id)
             updatedCount++
         }
 
-        val nextUpIds = manager.getAppWidgetIds(ComponentName(context, NextUpSpotlightWidgetProvider::class.java))
-        for (id in nextUpIds) {
-            NextUpSpotlightWidgetProvider.updateWidget(context, manager, id)
+        val monthlyPulseIds = manager.getAppWidgetIds(ComponentName(context, MonthlyPulseWidgetProvider::class.java))
+        for (id in monthlyPulseIds) {
+            MonthlyPulseWidgetProvider.updateWidget(context, manager, id)
             updatedCount++
         }
 
-        val upcomingIds = manager.getAppWidgetIds(ComponentName(context, UpcomingListWidgetProvider::class.java))
-        for (id in upcomingIds) {
-            UpcomingListWidgetProvider.updateWidget(context, manager, id)
+        val upcomingAgendaIds = manager.getAppWidgetIds(ComponentName(context, UpcomingAgendaWidgetProvider::class.java))
+        for (id in upcomingAgendaIds) {
+            UpcomingAgendaWidgetProvider.updateWidget(context, manager, id)
             updatedCount++
         }
 
-        val insightsIds = manager.getAppWidgetIds(ComponentName(context, InsightsBentoWidgetProvider::class.java))
-        for (id in insightsIds) {
-            InsightsBentoWidgetProvider.updateWidget(context, manager, id)
+        val categoriesIds = manager.getAppWidgetIds(ComponentName(context, CategoriesBreakdownWidgetProvider::class.java))
+        for (id in categoriesIds) {
+            CategoriesBreakdownWidgetProvider.updateWidget(context, manager, id)
             updatedCount++
         }
 
-        val dashboardIds = manager.getAppWidgetIds(ComponentName(context, DashboardWidgetProvider::class.java))
-        for (id in dashboardIds) {
-            DashboardWidgetProvider.updateWidget(context, manager, id)
+        val installmentsIds = manager.getAppWidgetIds(ComponentName(context, InstallmentsProgressWidgetProvider::class.java))
+        for (id in installmentsIds) {
+            InstallmentsProgressWidgetProvider.updateWidget(context, manager, id)
             updatedCount++
         }
 

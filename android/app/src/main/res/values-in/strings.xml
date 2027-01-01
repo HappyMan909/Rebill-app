@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">Sisa Bulan Ini</string>
-    <string name="widget_remaining_desc">Ringkasan sisa bulanan dan progres pembayaran</string>
-    <string name="widget_next_up_label">Langganan Berikutnya</string>
-    <string name="widget_next_up_desc">Perpanjangan terdekat dengan hitungan mundur</string>
-    <string name="widget_upcoming_label">Segera Jatuh Tempo</string>
-    <string name="widget_upcoming_desc">Daftar perpanjangan mendatang dan total sisa</string>
-    <string name="widget_insights_label">Ringkasan Cepat</string>
-    <string name="widget_insights_desc">Biaya bulanan asli dan progres cicilan</string>
-    <string name="widget_dashboard_label">Dasbor Lengkap</string>
-    <string name="widget_dashboard_desc">Ringkasan sisa, daftar mendatang, dan tombol tambah cepat</string>
-    <string name="widget_empty_upcoming">Tidak ada langganan mendatang</string>
+    <string name="widget_next_bill_label">Tagihan Berikutnya</string>
+    <string name="widget_next_bill_desc">Tagihan terdekat dengan ikon, nominal, dan hitung mundur</string>
+    <string name="widget_monthly_pulse_label">Denyut Bulanan</string>
+    <string name="widget_monthly_pulse_desc">Total bulanan, lunas vs. sisa, dan bilah progres</string>
+    <string name="widget_upcoming_agenda_label">Agenda Mendatang</string>
+    <string name="widget_upcoming_agenda_desc">Ringkasan bulanan dan 3 tagihan mendatang</string>
+    <string name="widget_categories_breakdown_label">Kategori</string>
+    <string name="widget_categories_breakdown_desc">Biaya bulanan efektif dan rincian kategori teratas</string>
+    <string name="widget_installments_label">Cicilan Aktif</string>
+    <string name="widget_installments_desc">Pantau cicilan dan paket prabayar dengan bilah progres</string>
+    <string name="widget_empty_upcoming">Tidak ada tagihan mendatang</string>
+    <string name="widget_empty_categories">Belum ada kategori aktif</string>
+    <string name="widget_empty_installments">Belum ada cicilan atau paket aktif</string>
 </resources>

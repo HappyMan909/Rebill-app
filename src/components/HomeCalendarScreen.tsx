@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BillingCycle,
   Category,
   CycleFilter,
   Language,
   PaidRecords,
+  PaymentMethod,
   SubscriptionItem,
   ThemeMode,
   UpcomingSortBy,
 } from '../types';
+import { getCategoryTheme } from '../data/palette';
 import {
   buildCalendarGrid,
   calculateHeroMetrics,
@@ -22,11 +24,12 @@ import {
   isInstallmentCycle,
   isItemActive,
   isItemCompleted,
+  resolveItemPaymentMethod,
   type MonthOccurrence,
   type UpcomingBucket,
   type UpcomingEntry,
 } from '../utils/calculations';
-import { hapticLight } from '../utils/haptics';
+import { hapticLight, hapticSelection, hapticSuccess } from '../utils/haptics';
 import {
   formatDayMonth,
   formatFullDate,
@@ -35,18 +38,22 @@ import {
   getDefaultCategoryName,
   getMonthName,
   getMonthNames,
+  getPaymentMethodName,
   getTranslations,
   getWeekdayLabels,
   isRtlLanguage,
 } from '../utils/i18n';
 import { formatCountdownLabel } from '../utils/widgetBridge';
+import { AnimatedMoney } from './AnimatedMoney';
 import { AppIcon } from './AppIcon';
 import { BrandLogo } from './BrandLogo';
+import { GpuProgressBar } from './GpuProgressBar';
 import { PausedSection } from './PausedSection';
 
 interface HomeCalendarScreenProps {
   items: SubscriptionItem[];
   categories: Category[];
+  paymentMethods: PaymentMethod[];
   paidRecords: PaidRecords;
   lang: Language;
   currency: string;
@@ -68,13 +75,13 @@ const SPIRAL_RINGS = Array.from({ length: 10 }, (_, i) => i);
 
 function getCycleBadgeClass(cycle: BillingCycle): string {
   if (cycle === 'yearly' || cycle === 'quarterly' || cycle === 'semi_annual') {
-    return 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky';
+    return 'bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark';
   }
   if (cycle === 'prepaid') {
-    return 'bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter';
+    return 'bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark';
   }
   if (isInstallmentCycle(cycle)) {
-    return 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach';
+    return 'bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark';
   }
   return 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant';
 }
@@ -82,6 +89,7 @@ function getCycleBadgeClass(cycle: BillingCycle): string {
 export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   items,
   categories,
+  paymentMethods,
   paidRecords,
   lang,
   currency,
@@ -111,6 +119,44 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+  const [monthNavDir, setMonthNavDir] = useState<'forward' | 'backward' | null>(null);
+  const [justPaidIds, setJustPaidIds] = useState<Record<string, boolean>>({});
+  const paidTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const timers = paidTimersRef.current;
+    return () => {
+      for (const timerId of Object.values(timers)) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, []);
+
+  const handleTogglePaidWithFeedback = (
+    itemId: string,
+    year: number,
+    month0: number,
+    currentlyPaid: boolean
+  ) => {
+    if (currentlyPaid) {
+      hapticLight();
+    } else {
+      hapticSuccess();
+      setJustPaidIds((prev) => ({ ...prev, [itemId]: true }));
+      if (paidTimersRef.current[itemId]) {
+        window.clearTimeout(paidTimersRef.current[itemId]);
+      }
+      paidTimersRef.current[itemId] = window.setTimeout(() => {
+        setJustPaidIds((prev) => {
+          const next = { ...prev };
+          delete next[itemId];
+          return next;
+        });
+        delete paidTimersRef.current[itemId];
+      }, 320);
+    }
+    onTogglePaid(itemId, year, month0);
+  };
 
   const categoryNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -241,8 +287,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   );
 
   const goPrevMonth = () => {
-    hapticLight();
+    hapticSelection();
     setSelectedDay(null);
+    setMonthNavDir('backward');
     if (viewMonth0 === 0) {
       setViewYear((y) => y - 1);
       setViewMonth0(11);
@@ -252,8 +299,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   };
 
   const goNextMonth = () => {
-    hapticLight();
+    hapticSelection();
     setSelectedDay(null);
+    setMonthNavDir('forward');
     if (viewMonth0 === 11) {
       setViewYear((y) => y + 1);
       setViewMonth0(0);
@@ -263,7 +311,12 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
   };
 
   const goToday = () => {
-    hapticLight();
+    hapticSelection();
+    const curIndex = viewYear * 12 + viewMonth0;
+    const todayIndex = now.getFullYear() * 12 + now.getMonth();
+    if (todayIndex !== curIndex) {
+      setMonthNavDir(todayIndex > curIndex ? 'forward' : 'backward');
+    }
     setSelectedDay(null);
     setViewYear(now.getFullYear());
     setViewMonth0(now.getMonth());
@@ -313,6 +366,11 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
     const amountInfo = getItemDisplayAmount(item, currency, usdToSarRate, customRates);
     const isExpanded = expandedRowId === item.id;
     const completedInst = isItemCompleted(item);
+    const resolvedPm = resolveItemPaymentMethod(item, paymentMethods);
+    const pmLabel = resolvedPm
+      ? getPaymentMethodName(resolvedPm, lang)
+      : item.paymentMethod;
+    const pmSwatch = resolvedPm ? getCategoryTheme(resolvedPm.color).swatchBg : '';
 
     return (
       <div key={item.id} className="flex flex-col">
@@ -320,7 +378,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
           <button
             type="button"
             onClick={() => onEditItem(item)}
-            className="flex items-center gap-3 min-w-0 flex-1 text-start"
+            className="flex items-center gap-3 min-w-0 flex-1 text-start press-card rounded-lg"
           >
             <BrandLogo
               name={item.name}
@@ -352,7 +410,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   {getCycleLabel(item.cycle, lang)}
                 </span>
                 {isOverdue && (
-                  <span className="px-2 py-0.5 rounded-full bg-coral/15 text-coral dark:bg-dark-coral/40 dark:text-[#FF9E9B] font-label text-[10px] font-semibold">
+                  <span className="px-2 py-0.5 rounded-full bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark font-label text-[10px] font-semibold">
                     {t.overdueBadge}
                   </span>
                 )}
@@ -375,16 +433,17 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 {isInstallmentCycle(item.cycle) &&
                   item.totalInstallments &&
                   item.totalInstallments > 0 && (
-                    <span className="px-1.5 py-0 rounded-full bg-peach/55 dark:bg-dark-peach text-on-peach dark:text-dark-on-peach font-label text-[10px] tabular-nums">
+                    <span className="px-1.5 py-0 rounded-full bg-coral-tint-light dark:bg-coral-tint-dark text-coral-light dark:text-coral-dark font-label text-[10px] tabular-nums">
                       {t.installmentProgress(
                         installmentNumber ?? (item.paidInstallments || 0),
                         item.totalInstallments
                       )}
                     </span>
                   )}
-                {item.paymentMethod && (
-                  <span className="px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {item.paymentMethod}
+                {pmLabel && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/50 dark:border-dark-border font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {pmSwatch && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${pmSwatch}`} />}
+                    <span>{pmLabel}</span>
                   </span>
                 )}
               </div>
@@ -403,7 +462,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   aria-expanded={isExpanded}
                   className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
                     isExpanded
-                      ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                      ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
@@ -433,22 +492,30 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                hapticLight();
-                onTogglePaid(item.id, nextYear, nextMonth0);
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
+              onClick={() =>
+                handleTogglePaidWithFeedback(item.id, nextYear, nextMonth0, isPaid)
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold press-scale ${
                 isPaid
                   ? 'accent-pill'
                   : isOverdue
-                  ? 'bg-coral/10 text-coral dark:bg-dark-coral/35 dark:text-[#FF9E9B] border border-coral/30 dark:border-[#FF9E9B]/30'
-                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
+                  ? 'bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark border border-coral/25 dark:border-coral-dark/30'
+                  : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
               }`}
             >
-              <AppIcon
-                name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
-                size={13}
-              />
+              <span
+                key={isPaid && justPaidIds[item.id] ? 'checked-anim' : 'steady'}
+                className={
+                  isPaid && justPaidIds[item.id]
+                    ? 'inline-flex items-center justify-center animate-check-reveal'
+                    : 'inline-flex items-center justify-center'
+                }
+              >
+                <AppIcon
+                  name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
+                  size={13}
+                />
+              </span>
               <span>{isPaid ? t.paid : t.markPaid}</span>
             </button>
           </div>
@@ -474,19 +541,10 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
             type="button"
             onClick={onQuickToggleTheme}
             aria-label={t.themeLabel}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border transition-colors duration-state-change hover:bg-light-surface-container-low dark:hover:bg-dark-card-low active:scale-95 shrink-0"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border press-scale hover:bg-light-surface-container-low dark:hover:bg-dark-card-low shrink-0"
           >
             <AppIcon name={themeIcon} size={18} />
           </button>
-          {!isViewingTodayMonth && (
-            <button
-              type="button"
-              onClick={goToday}
-              className="px-2.5 py-1 rounded-full accent-pill font-label text-[11px] font-semibold whitespace-nowrap transition-transform active:scale-95"
-            >
-              {t.today}
-            </button>
-          )}
         </div>
 
         <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface text-center truncate">
@@ -502,9 +560,9 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
             }}
             aria-label="Filter options"
             aria-expanded={showFiltersPanel}
-            className={`inline-flex items-center justify-center w-10 h-10 rounded-full border transition-colors duration-state-change shrink-0 ${
+            className={`inline-flex items-center justify-center w-10 h-10 rounded-full border press-scale shrink-0 ${
               showFiltersPanel || hidePaid
-                ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-[#F7F7F5] dark:text-[#141413] dark:border-[#F7F7F5]'
+                ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-on-surface dark:text-dark-surface dark:border-dark-on-surface'
                 : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border hover:bg-light-surface-container-low dark:hover:bg-dark-card-low'
             }`}
           >
@@ -515,7 +573,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
       {/* Expandable Filter Options Strip */}
       {showFiltersPanel && (
-        <div className="animate-popover-enter -mt-2 flex flex-col gap-2.5 p-3 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-sm">
+        <div className="animate-popover-enter -mt-2 flex flex-col gap-2.5 p-3 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none">
           <div className="flex items-center justify-between gap-2">
             <span className="font-label text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {t.sortByLabel}
@@ -528,7 +586,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
                 hidePaid
-                  ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                  ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                   : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface'
               }`}
             >
@@ -549,7 +607,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full font-label text-[11px] font-semibold transition-colors ${
                     active
-                      ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                      ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                       : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
@@ -564,24 +622,45 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
       {/* Hero Metric + Segmented Pill Toggle */}
       <section className="flex flex-col items-center text-center gap-2">
-        <div>
+        <div className="flex flex-col items-center">
           <p className="font-display font-num text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface tabular-nums">
-            {cycleFilter === 'prepaid'
-              ? formatMoney(prepaidUpfrontTotal, currency, lang)
-              : formatMoney(hero.remainingAmount, currency, lang)}
+            <AnimatedMoney
+              value={
+                cycleFilter === 'prepaid' ? prepaidUpfrontTotal : hero.remainingAmount
+              }
+              currency={currency}
+              lang={lang}
+            />
           </p>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
             {heroSubtitle}
           </p>
-          {cycleFilter !== 'prepaid' && hero.paidCount > 0 && (
-            <div className="inline-flex items-center gap-1.5 mt-2 px-3 py-0.5 rounded-full accent-pill font-label text-[11px] font-semibold tabular-nums">
-              <AppIcon name="check_circle" size={14} />
-              <span>
-                {hero.paidCount}/{hero.totalCount} {t.paidOfTotal}{' '}
-                <span className="font-num">
-                  {formatMoney(hero.totalMonthAmount, currency, lang)}
-                </span>
-              </span>
+          {cycleFilter !== 'prepaid' && hero.totalCount > 0 && (
+            <div className="mt-2 flex flex-col items-center gap-1.5">
+              {hero.paidCount > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full accent-pill font-label text-[11px] font-semibold tabular-nums">
+                  <AppIcon name="check_circle" size={14} />
+                  <span>
+                    {hero.paidCount}/{hero.totalCount} {t.paidOfTotal}{' '}
+                    <AnimatedMoney
+                      value={hero.totalMonthAmount}
+                      currency={currency}
+                      lang={lang}
+                      className="font-num"
+                    />
+                  </span>
+                </div>
+              )}
+              <GpuProgressBar
+                percent={
+                  hero.totalMonthAmount > 0
+                    ? Math.round((hero.paidAmount / hero.totalMonthAmount) * 100)
+                    : 0
+                }
+                isRtl={isRtl}
+                trackClassName="w-36 h-1 rounded-full bg-light-surface-container dark:bg-dark-card-low"
+                fillClassName="bg-mint dark:bg-mint-dark"
+              />
             </div>
           )}
         </div>
@@ -609,13 +688,13 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   type="button"
                   aria-selected={active}
                   onClick={() => {
-                    hapticLight();
+                    hapticSelection();
                     setCycleFilter(tab.id);
                     setSelectedDay(null);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full transition-all duration-state-change whitespace-nowrap ${
+                  className={`px-3.5 py-1.5 rounded-full press-scale whitespace-nowrap ${
                     active
-                      ? 'bg-light-surface-container-lowest dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface shadow-sm'
+                      ? 'bg-light-surface-container-lowest dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface shadow-sm dark:shadow-none'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                   }`}
                 >
@@ -635,55 +714,75 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
         >
           {SPIRAL_RINGS.map((idx) => (
             <div key={idx} className="flex flex-col items-center">
-              <div className="w-2.5 h-5 rounded-full bg-gradient-to-b from-light-surface-container-lowest via-light-outline to-light-on-surface-variant dark:from-[#54544F] dark:via-[#2C2C29] dark:to-[#171715] shadow-sm border border-light-outline-variant dark:border-[#3E3E3A]" />
-              <div className="w-3 h-1.5 -mt-1 rounded-full bg-light-surface-container-high dark:bg-[#0B0B0A]" />
+              <div className="w-2.5 h-5 rounded-full bg-gradient-to-b from-light-surface-container-lowest via-light-outline to-light-on-surface-variant dark:from-[#3A3A40] dark:via-[#242428] dark:to-[#111111] shadow-sm dark:shadow-none border border-light-outline-variant dark:border-[#323236]" />
+              <div className="w-3 h-1.5 -mt-1 rounded-full bg-light-surface-container-high dark:bg-[#000000]" />
             </div>
           ))}
         </div>
 
-        <article className="relative rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card pt-7 pb-5 px-3.5 shadow-rema-card dark:shadow-rema-card-dark border border-light-outline-variant/60 dark:border-dark-border transition-colors duration-200">
-          {/* Month / Year Header */}
-          <header className="flex items-center justify-between mb-4 px-1">
-            <button
-              type="button"
-              onClick={() => {
-                hapticLight();
-                setShowMonthPicker((v) => !v);
-              }}
-              className="flex items-baseline gap-2 rounded-lg px-2 py-1 -mx-2 hover:bg-light-surface-container-low dark:hover:bg-dark-card-low transition-colors"
-            >
-              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                {getMonthName(viewMonth0, lang)}
-              </h2>
-              <span className="font-num text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                {viewYear}
-              </span>
-              <AppIcon
-                name="expand_more"
-                size={16}
-                className={`text-light-on-surface-variant dark:text-dark-on-surface-variant transition-transform ${
-                  showMonthPicker ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
+        <article className="relative overflow-x-clip rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card pt-7 pb-5 px-3.5 shadow-rema-card dark:shadow-none border border-light-outline-variant dark:border-dark-border transition-colors duration-200">
+          {/* Month / Year Header + Current Month Badge / Quick Return Pill */}
+          <header className="flex flex-col gap-2 mb-4 px-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticLight();
+                    setShowMonthPicker((v) => !v);
+                  }}
+                  className="flex items-baseline gap-2 rounded-lg px-2 py-1 -mx-2 hover:bg-light-surface-container-low dark:hover:bg-dark-card-low transition-colors"
+                >
+                  <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                    {getMonthName(viewMonth0, lang)}
+                  </h2>
+                  <span className="font-num text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {viewYear}
+                  </span>
+                  <AppIcon
+                    name="expand_more"
+                    size={16}
+                    className={`text-light-on-surface-variant dark:text-dark-on-surface-variant transition-transform ${
+                      showMonthPicker ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={goPrevMonth}
-                aria-label="Previous month"
-                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-card-low transition-colors active:scale-95"
-              >
-                <AppIcon name={isRtl ? 'chevron_right' : 'chevron_left'} size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={goNextMonth}
-                aria-label="Next month"
-                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-card-low transition-colors active:scale-95"
-              >
-                <AppIcon name={isRtl ? 'chevron_left' : 'chevron_right'} size={18} />
-              </button>
+                {isViewingTodayMonth ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-mint-tint-light text-mint-light dark:bg-mint-tint-dark dark:text-mint-dark border border-mint/20 dark:border-mint-dark/25 font-label text-[11px] font-semibold whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-mint dark:bg-mint-dark" />
+                    <span>{t.currentMonthBadge}</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={goToday}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark border border-blue/20 dark:border-blue-dark/25 font-label text-[11px] font-semibold whitespace-nowrap press-scale"
+                  >
+                    <AppIcon name="restart_alt" size={13} />
+                    <span>{t.returnToCurrentMonth}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={goPrevMonth}
+                  aria-label="Previous month"
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-card-low press-scale"
+                >
+                  <AppIcon name={isRtl ? 'chevron_right' : 'chevron_left'} size={18} />
+                </button>
+                <button
+                  type="button"
+                  onClick={goNextMonth}
+                  aria-label="Next month"
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-card-low press-scale"
+                >
+                  <AppIcon name={isRtl ? 'chevron_left' : 'chevron_right'} size={18} />
+                </button>
+              </div>
             </div>
           </header>
 
@@ -693,8 +792,12 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => setViewYear((y) => y - 1)}
-                  className="w-8 h-8 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center"
+                  onClick={() => {
+                    hapticSelection();
+                    setMonthNavDir('backward');
+                    setViewYear((y) => y - 1);
+                  }}
+                  className="w-8 h-8 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center press-scale"
                 >
                   <AppIcon name={isRtl ? 'chevron_right' : 'chevron_left'} size={16} />
                 </button>
@@ -703,8 +806,12 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setViewYear((y) => y + 1)}
-                  className="w-8 h-8 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center"
+                  onClick={() => {
+                    hapticSelection();
+                    setMonthNavDir('forward');
+                    setViewYear((y) => y + 1);
+                  }}
+                  className="w-8 h-8 rounded-full bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center press-scale"
                 >
                   <AppIcon name={isRtl ? 'chevron_left' : 'chevron_right'} size={16} />
                 </button>
@@ -715,14 +822,17 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => {
-                      hapticLight();
+                      hapticSelection();
+                      if (idx !== viewMonth0) {
+                        setMonthNavDir(idx > viewMonth0 ? 'forward' : 'backward');
+                      }
                       setViewMonth0(idx);
                       setSelectedDay(null);
                       setShowMonthPicker(false);
                     }}
-                    className={`py-1.5 px-1 rounded-lg font-label text-[12px] transition-colors truncate ${
+                    className={`py-1.5 px-1 rounded-lg font-label text-[12px] press-scale truncate ${
                       idx === viewMonth0
-                        ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                        ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                         : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-card-high'
                     }`}
                   >
@@ -748,7 +858,8 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
           {/* Elevated Floating Active Day Popover */}
           {selectedDay !== null && selectedDayItems.length > 0 && (
             <div
-              className="animate-popover-enter relative z-30 mb-3 rounded-xl bg-light-surface-container-lowest dark:bg-[#232320] p-4 shadow-rema-popover dark:shadow-rema-popover-dark border border-light-outline-variant dark:border-[#363632]"
+              key={`day-${viewYear}-${viewMonth0}-${selectedDay}`}
+              className="animate-day-card-enter relative z-30 mb-3 rounded-xl bg-light-surface-container-lowest dark:bg-[#161618] p-4 shadow-rema-popover dark:shadow-none border border-light-outline-variant dark:border-[#2A2A2E]"
               role="region"
               aria-label={t.renewalsOnDay}
             >
@@ -759,14 +870,21 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 <div className="flex items-center gap-2">
                   {selectedDayTotal > 0 && (
                     <span className="font-title font-num text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                      {formatMoney(selectedDayTotal, currency, lang)}
+                      <AnimatedMoney
+                        value={selectedDayTotal}
+                        currency={currency}
+                        lang={lang}
+                      />
                     </span>
                   )}
                   <button
                     type="button"
-                    onClick={() => setSelectedDay(null)}
+                    onClick={() => {
+                      hapticLight();
+                      setSelectedDay(null);
+                    }}
                     aria-label={t.close}
-                    className="w-6 h-6 rounded-full bg-light-surface-container-low dark:bg-dark-card-high text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center"
+                    className="w-6 h-6 rounded-full bg-light-surface-container-low dark:bg-dark-card-high text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center press-scale"
                   >
                     <AppIcon name="close" size={14} />
                   </button>
@@ -782,6 +900,10 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     customRates
                   );
                   const prepaidDays = isPrepaidExpiry ? getPrepaidDaysRemaining(item) : 0;
+                  const resolvedPmPop = resolveItemPaymentMethod(item, paymentMethods);
+                  const pmLabelPop = resolvedPmPop
+                    ? getPaymentMethodName(resolvedPmPop, lang)
+                    : item.paymentMethod;
                   return (
                     <li
                       key={item.id}
@@ -815,7 +937,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                                 {item.name}
                               </p>
                               {isPrepaidExpiry && (
-                                <span className="px-1.5 py-0 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-label text-[9px] font-semibold">
+                                <span className="px-1.5 py-0 rounded-full bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark font-label text-[9px] font-semibold">
                                   {t.cyclePrepaid}
                                 </span>
                               )}
@@ -831,9 +953,16 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                                   : t.daysLeftLabel(prepaidDays)}
                               </span>
                             ) : (
-                              item.paymentMethod && (
-                                <span className="inline-block mt-0.5 px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-high font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                  {item.paymentMethod}
+                              pmLabelPop && (
+                                <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0 rounded-full bg-light-surface-container-low dark:bg-dark-card-high font-label text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  {resolvedPmPop && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                        getCategoryTheme(resolvedPmPop.color).swatchBg
+                                      }`}
+                                    />
+                                  )}
+                                  <span>{pmLabelPop}</span>
                                 </span>
                               )
                             )}
@@ -859,19 +988,32 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
                             <button
                               type="button"
-                              onClick={() => {
-                                hapticLight();
-                                onTogglePaid(item.id, viewYear, viewMonth0);
-                              }}
+                              onClick={() =>
+                                handleTogglePaidWithFeedback(
+                                  item.id,
+                                  viewYear,
+                                  viewMonth0,
+                                  isPaid
+                                )
+                              }
                               title={isPaid ? t.paid : t.markPaid}
                               aria-label={isPaid ? t.paid : t.markPaid}
-                              className={`w-6 h-6 rounded-full inline-flex items-center justify-center transition-colors ${
+                              className={`w-6 h-6 rounded-full inline-flex items-center justify-center press-scale ${
                                 isPaid
                                   ? 'accent-pill'
                                   : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
                               }`}
                             >
-                              <AppIcon name="check" size={14} strokeWidth={2.5} />
+                              <span
+                                key={isPaid && justPaidIds[item.id] ? 'pop-check' : 'idle-check'}
+                                className={
+                                  isPaid && justPaidIds[item.id]
+                                    ? 'inline-flex items-center justify-center animate-check-reveal'
+                                    : 'inline-flex items-center justify-center'
+                                }
+                              >
+                                <AppIcon name="check" size={14} strokeWidth={2.5} />
+                              </span>
                             </button>
                           </div>
                         )}
@@ -890,7 +1032,16 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
           )}
 
           {/* Full Dynamic Monthly Calendar Grid */}
-          <div className="grid grid-cols-7 gap-y-2 text-center items-center">
+          <div
+            key={`${viewYear}-${viewMonth0}`}
+            className={`grid grid-cols-7 gap-y-2 text-center items-center ${
+              monthNavDir === 'forward'
+                ? 'animate-slide-forward'
+                : monthNavDir === 'backward'
+                ? 'animate-slide-backward'
+                : ''
+            }`}
+          >
             {calendarCells.map((cell) => {
               const dayOccs = cell.isCurrentMonth
                 ? occurrencesByDay.get(cell.day) || []
@@ -919,11 +1070,15 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   <button
                     key={cell.key}
                     type="button"
-                    onClick={() => setSelectedDay(null)}
-                    className="h-12 flex items-center justify-center transition-transform active:scale-95"
+                    onClick={() => {
+                      hapticSelection();
+                      setSelectedDay(null);
+                    }}
+                    className="h-12 flex items-center justify-center press-scale"
                     aria-label={`${cell.day}, selected`}
+                    aria-pressed="true"
                   >
-                    <span className="w-9 h-9 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] inline-flex items-center justify-center font-num font-bold text-body-md tabular-nums shadow-md">
+                    <span className="animate-day-select w-9 h-9 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface inline-flex items-center justify-center font-num font-bold text-body-md tabular-nums ring-2 ring-light-primary/25 dark:ring-dark-on-surface/30 ring-offset-2 ring-offset-light-surface-container-lowest dark:ring-offset-dark-card">
                       {cell.day}
                     </span>
                   </button>
@@ -936,10 +1091,10 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     key={cell.key}
                     type="button"
                     onClick={() => {
-                      hapticLight();
+                      hapticSelection();
                       setSelectedDay(cell.day);
                     }}
-                    className="relative h-12 flex items-center justify-center transition-transform active:scale-95"
+                    className="relative h-12 flex items-center justify-center press-scale"
                     aria-label={`${cell.day}: ${dayOccs.map((d) => d.item.name).join(', ')}`}
                   >
                     <div
@@ -947,7 +1102,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                         allBillablePaid && !onlyPrepaid ? 'opacity-60' : ''
                       } ${
                         cell.isToday
-                          ? 'ring-2 ring-light-primary dark:ring-[#F7F7F5] ring-offset-1 dark:ring-offset-dark-card rounded-sm'
+                          ? 'ring-2 ring-light-primary dark:ring-dark-on-surface ring-offset-1 dark:ring-offset-dark-card rounded-sm'
                           : ''
                       }`}
                     >
@@ -963,13 +1118,13 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                       />
 
                       {extraCount > 0 && (
-                        <span className="absolute -top-1 -start-1 min-w-[16px] h-[16px] px-1 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-num text-[9px] font-bold inline-flex items-center justify-center shadow-sm border border-light-surface-container-lowest dark:border-dark-card">
+                        <span className="absolute -top-1 -start-1 min-w-[16px] h-[16px] px-1 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface font-num text-[9px] font-bold inline-flex items-center justify-center shadow-sm dark:shadow-none border border-light-surface-container-lowest dark:border-dark-card">
                           +{extraCount}
                         </span>
                       )}
 
                       {onlyPrepaid && extraCount === 0 && (
-                        <span className="absolute -top-1 -start-1 w-4 h-4 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter inline-flex items-center justify-center border border-light-surface-container-lowest dark:border-dark-card">
+                        <span className="absolute -top-1 -start-1 w-4 h-4 rounded-full bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark inline-flex items-center justify-center border border-light-surface-container-lowest dark:border-dark-card">
                           <AppIcon name="hourglass_top" size={9} strokeWidth={2.6} />
                         </span>
                       )}
@@ -1022,7 +1177,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
               aria-expanded={showSortMenu}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-label text-label-sm transition-colors ${
                 showSortMenu || sortBy !== 'date'
-                  ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-[#F7F7F5] dark:text-[#141413] dark:border-[#F7F7F5]'
+                  ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-on-surface dark:text-dark-surface dark:border-dark-on-surface'
                   : 'bg-light-surface-container-lowest dark:bg-dark-card border-light-outline-variant dark:border-dark-border text-light-on-surface-variant dark:text-dark-on-surface-variant'
               }`}
             >
@@ -1037,7 +1192,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
           </header>
 
           {showSortMenu && (
-            <div className="animate-popover-enter grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/70 dark:border-dark-border shadow-sm">
+            <div className="animate-popover-enter grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none">
               {sortOptions.map((opt) => {
                 const active = sortBy === opt.id;
                 return (
@@ -1051,7 +1206,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     }}
                     className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl font-label text-[12px] font-semibold transition-colors ${
                       active
-                        ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] shadow-xs'
+                        ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface shadow-xs dark:shadow-none'
                         : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-card-high'
                     }`}
                   >
@@ -1068,7 +1223,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
 
           {upcomingEntries.length === 0 ? (
             items.length === 0 ? (
-              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2.5">
+              <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none flex flex-col items-center gap-2.5">
                 <span className="w-12 h-12 rounded-2xl accent-pill inline-flex items-center justify-center mb-1">
                   <AppIcon name="receipt_long" size={22} />
                 </span>
@@ -1082,7 +1237,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                   <button
                     type="button"
                     onClick={onAddClick}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-md shadow-sm active:scale-95 transition-transform"
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface font-label text-label-md shadow-sm dark:shadow-none press-scale"
                   >
                     <AppIcon name="add" size={17} strokeWidth={2.4} />
                     <span>{t.addFirstSubscription}</span>
@@ -1090,7 +1245,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 )}
               </div>
             ) : (
-              <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-2">
+              <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none flex flex-col items-center gap-2">
                 <AppIcon
                   name="event_available"
                   size={26}
@@ -1106,14 +1261,14 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
               {groupedByBucket.map((group) => (
                 <div
                   key={group.bucket}
-                  className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col"
+                  className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-rema-card dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col"
                 >
                   {(groupedByBucket.length > 1 || group.bucket === 'overdue') && (
                     <div className="flex items-center justify-between px-3 pt-1.5 pb-1">
                       <span
                         className={`font-label text-[11px] font-bold tracking-tight ${
                           group.bucket === 'overdue'
-                            ? 'text-coral dark:text-[#FF9E9B]'
+                            ? 'text-coral-light dark:text-coral-dark'
                             : group.bucket === 'paid'
                             ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                             : 'text-light-on-surface dark:text-dark-on-surface'
@@ -1126,14 +1281,14 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                       </span>
                     </div>
                   )}
-                  <div className="flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+                  <div className="flex flex-col divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant">
                     {group.entries.map(renderBillRow)}
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+            <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-rema-card dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant">
               {upcomingEntries.map(renderBillRow)}
             </div>
           )}
@@ -1152,19 +1307,19 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                 {t.prepaidReferenceSubtitle}
               </p>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-num text-[11px] font-bold tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark font-num text-[11px] font-bold tabular-nums">
               {activePrepaidEntries.length}
             </span>
           </header>
 
           {activePrepaidEntries.length === 0 ? (
-            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm">
+            <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-5 text-center border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none">
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {t.noUpcoming}
               </p>
             </div>
           ) : (
-            <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+            <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-rema-card dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant">
               {activePrepaidEntries.map(({ item, startDate, endDate, daysRemaining }) => {
                 const amountInfo = getItemDisplayAmount(
                   item,
@@ -1177,7 +1332,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => onEditItem(item)}
-                    className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl transition-colors text-start"
+                    className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl press-card text-start"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
                       <BrandLogo
@@ -1195,7 +1350,7 @@ export const HomeCalendarScreen: React.FC<HomeCalendarScreenProps> = ({
                           <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                             {item.name}
                           </p>
-                          <span className="px-2 py-0.5 rounded-full bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter font-label text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark font-label text-[10px] font-semibold">
                             {t.cyclePrepaid}
                           </span>
                         </div>

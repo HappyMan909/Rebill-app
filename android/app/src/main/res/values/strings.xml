@@ -5,16 +5,35 @@
     <string name="package_name">com.rema.subscriptions</string>
     <string name="custom_url_scheme">com.rema.subscriptions</string>
 
-    <!-- Home Screen Widget Labels & Descriptions -->
-    <string name="widget_remaining_label">Remaining This Month</string>
-    <string name="widget_remaining_desc">Compact monthly remaining balance and payment progress</string>
-    <string name="widget_next_up_label">Next Up Subscription</string>
-    <string name="widget_next_up_desc">Spotlight card for your nearest upcoming renewal</string>
-    <string name="widget_upcoming_label">Upcoming Renewals</string>
-    <string name="widget_upcoming_desc">Next 3 to 4 upcoming subscriptions and remaining total</string>
-    <string name="widget_insights_label">Quick Insights</string>
-    <string name="widget_insights_desc">True monthly cost alongside installments progress</string>
-    <string name="widget_dashboard_label">All-in-One Dashboard</string>
-    <string name="widget_dashboard_desc">Remaining summary, next renewals, and quick add button</string>
-    <string name="widget_empty_upcoming">No upcoming subscriptions</string>
+    <!-- Bento Home Screen Widget Suite (5 Widgets) -->
+    <string name="widget_next_bill_label">Next Bill Countdown</string>
+    <string name="widget_next_bill_desc">Nearest upcoming bill with icon, amount, and countdown pill</string>
+    <string name="widget_monthly_pulse_label">Monthly Pulse</string>
+    <string name="widget_monthly_pulse_desc">Monthly total cost, paid vs. remaining summary, and progress meter</string>
+    <string name="widget_upcoming_agenda_label">Upcoming Agenda</string>
+    <string name="widget_upcoming_agenda_desc">Split summary with monthly total and your next 3 upcoming bills</string>
+    <string name="widget_categories_breakdown_label">Spending Breakdown</string>
+    <string name="widget_categories_breakdown_desc">Monthly effective cost with dot-matrix and top spending categories</string>
+    <string name="widget_installments_label">Active Installments</string>
+    <string name="widget_installments_desc">Track active installments and prepaid plans with progress bars</string>
+
+    <!-- Empty & Preview Strings -->
+    <string name="widget_empty_upcoming">No upcoming bills</string>
+    <string name="widget_empty_categories">No active categories</string>
+    <string name="widget_empty_installments">No active installments or plans</string>
+    <string name="widget_preview_countdown">In 3 days</string>
+    <string name="widget_preview_paid_pct">40% paid</string>
+    <string name="widget_preview_remaining_sub">Left 60% · 195.74 SAR</string>
+    <string name="widget_preview_month">Jan 2027</string>
+    <string name="widget_preview_bills_count">SAR · 4 bills due</string>
+    <string name="widget_preview_today">Today</string>
+    <string name="widget_preview_in7d">In 7 days</string>
+    <string name="widget_preview_in15d">In 15 days</string>
+    <string name="widget_preview_monthly_cost">Monthly Cost</string>
+    <string name="widget_preview_per_month">SAR / mo</string>
+    <string name="widget_preview_cat1">Installments</string>
+    <string name="widget_preview_cat2">Entertainment</string>
+    <string name="widget_preview_cat3">Apps</string>
+    <string name="widget_preview_inst_rem">352 SAR left</string>
+    <string name="widget_preview_prepaid">Prepaid</string>
 </resources>

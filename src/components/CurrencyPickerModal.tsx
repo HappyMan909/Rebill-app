@@ -32,14 +32,14 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[82vh] rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border flex flex-col gap-3.5 animate-sheet-enter overscroll-contain touch-auto"
+        className="w-full max-w-md max-h-[82vh] rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-5 shadow-2xl dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col gap-3.5 animate-sheet-enter overscroll-contain touch-auto"
       >
         <div
           className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-card-high mx-auto -mt-1 sm:hidden"
@@ -60,7 +60,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
           </button>
         </header>
 
-        <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-[#F7F7F5]">
+        <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-dark-on-surface">
           <AppIcon
             name="search"
             size={18}
@@ -85,7 +85,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar divide-y divide-light-outline-variant/40 dark:divide-dark-border/60 -mx-1 px-1">
+        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y no-scrollbar divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant -mx-1 px-1">
           {filtered.map((cur) => {
             const active = cur.code === selectedCode;
             return (
@@ -108,7 +108,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
                   <span
                     className={`w-11 h-9 rounded-lg font-num text-[12px] font-bold inline-flex items-center justify-center shrink-0 ${
                       active
-                        ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                        ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                         : 'bg-light-surface-container dark:bg-dark-card-high text-light-on-surface dark:text-dark-on-surface'
                     }`}
                   >
@@ -127,7 +127,7 @@ export const CurrencyPickerModal: React.FC<CurrencyPickerModalProps> = ({
                   <AppIcon
                     name="check_circle"
                     size={19}
-                    className="text-light-primary dark:text-[#F7F7F5]"
+                    className="text-light-primary dark:text-dark-on-surface"
                   />
                 )}
               </button>

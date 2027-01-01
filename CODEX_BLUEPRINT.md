@@ -1,6 +1,6 @@
 # Master Blueprint & Engineering Report — Rebill (Rema Subscriptions)
 
-> **Purpose:** Self-contained specification and engineering post-mortem generated directly from the verified production codebase at `C:\Users\SBawa\.gemini\antigravity\scratch\rema-subscriptions`. Designed so an AI coding agent (**OpenAI Codex**) can rebuild the entire application **independently from scratch** in a brand-new empty directory without touching or reading this repo.
+> **Purpose:** Self-contained specification and engineering post-mortem generated directly from the verified production codebase. Designed so an AI coding agent (**OpenAI Codex**) can rebuild the entire application **independently from scratch** in a brand-new empty directory without touching or reading this repo.
 
 ---
 

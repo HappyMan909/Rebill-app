@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CATEGORY_THEME_MAP } from '../data/seed';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CATEGORY_COLOR_KEYS, getCategoryTheme } from '../data/palette';
 import type {
   Category,
   CategoryColorKey,
@@ -19,7 +19,7 @@ import {
   isPrepaidCycle,
   parseIsoDate,
 } from '../utils/calculations';
-import { hapticLight } from '../utils/haptics';
+import { hapticLight, hapticSelection, hapticSuccess } from '../utils/haptics';
 import {
   formatDayMonth,
   formatFullDate,
@@ -27,15 +27,25 @@ import {
   getCycleLabel,
   getDefaultCategoryName,
   getTranslations,
+  isRtlLanguage,
 } from '../utils/i18n';
 import { useScrollLock } from '../utils/useScrollLock';
-import { AppIcon } from './AppIcon';
+import {
+  AppIcon,
+  CATEGORY_ICON_OPTIONS,
+  extractLastGrapheme,
+  isKnownIconName,
+} from './AppIcon';
 import { BrandLogo } from './BrandLogo';
+import { GpuProgressBar } from './GpuProgressBar';
 import { PausedSection } from './PausedSection';
 
 interface CategoriesShelfScreenProps {
   items: SubscriptionItem[];
   categories: Category[];
+  selectedCategoryId?: string;
+  onSelectCategory: (categoryId: string) => void;
+  onReorderCategories: (fromIndex: number, toIndex: number) => void;
   paidRecords: PaidRecords;
   lang: Language;
   currency: string;
@@ -49,26 +59,12 @@ interface CategoriesShelfScreenProps {
   onTogglePause: (itemId: string) => void;
 }
 
-const CATEGORY_ICONS = [
-  'sports_esports',
-  'play_circle',
-  'credit_score',
-  'cloud_done',
-  'home',
-  'directions_car',
-  'fitness_center',
-  'school',
-  'shopping_bag',
-  'cell_tower',
-  'local_cafe',
-  'favorite',
-];
-
-const COLOR_KEYS: CategoryColorKey[] = ['royal', 'butter', 'coral', 'mint', 'sky', 'peach'];
-
 export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
   items,
   categories,
+  selectedCategoryId,
+  onSelectCategory,
+  onReorderCategories,
   paidRecords,
   lang,
   currency,
@@ -82,17 +78,50 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
   onTogglePause,
 }) => {
   const t = getTranslations(lang);
+  const isRtl = isRtlLanguage(lang);
   const now = new Date();
   const currentY = now.getFullYear();
   const currentM0 = now.getMonth();
 
-  const [selectedCatId, setSelectedCatId] = useState<string>(
-    categories[0]?.id || 'gaming'
-  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [reorderMode, setReorderMode] = useState(false);
   const [showAddCatModal, setShowAddCatModal] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+  const [catNavDir, setCatNavDir] = useState<'forward' | 'backward' | null>(null);
+  const [justPaidIds, setJustPaidIds] = useState<Record<string, boolean>>({});
+  const paidTimersRef = useRef<Record<string, number>>({});
+  const customEmojiInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const timers = paidTimersRef.current;
+    return () => {
+      for (const timerId of Object.values(timers)) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, []);
+
+  const handleTogglePaidWithFeedback = (itemId: string, currentlyPaid: boolean) => {
+    if (currentlyPaid) {
+      hapticLight();
+    } else {
+      hapticSuccess();
+      setJustPaidIds((prev) => ({ ...prev, [itemId]: true }));
+      if (paidTimersRef.current[itemId]) {
+        window.clearTimeout(paidTimersRef.current[itemId]);
+      }
+      paidTimersRef.current[itemId] = window.setTimeout(() => {
+        setJustPaidIds((prev) => {
+          const next = { ...prev };
+          delete next[itemId];
+          return next;
+        });
+        delete paidTimersRef.current[itemId];
+      }, 320);
+    }
+    onTogglePaid(itemId, currentY, currentM0);
+  };
 
   useScrollLock(showAddCatModal);
 
@@ -101,7 +130,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
   const [newIcon, setNewIcon] = useState('home');
 
   const activeCategory =
-    categories.find((c) => c.id === selectedCatId) || categories[0];
+    categories.find((c) => c.id === selectedCategoryId) || categories[0];
 
   const categorySummaries = useMemo(() => {
     return categories.map((cat) => {
@@ -155,7 +184,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
       color: newColor,
       icon: newIcon,
     });
-    setSelectedCatId(created.id);
+    onSelectCategory(created.id);
     setNewName('');
     setShowAddCatModal(false);
   };
@@ -167,15 +196,34 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
         <h1 className="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface">
           {t.categoriesTitle}
         </h1>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {categories.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                hapticLight();
+                setReorderMode((v) => !v);
+              }}
+              aria-label={reorderMode ? t.doneReordering : t.reorderCategories}
+              className={`inline-flex items-center gap-1 h-10 px-3 rounded-full border font-label text-label-sm press-scale ${
+                reorderMode
+                  ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-on-surface dark:text-dark-surface dark:border-dark-on-surface'
+                  : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none'
+              }`}
+            >
+              <AppIcon name={reorderMode ? 'check' : 'swap_vert'} size={16} />
+              <span>{reorderMode ? t.doneReordering : t.reorderCategories}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               hapticLight();
+              setReorderMode(false);
               setShowAddCatModal(true);
             }}
             aria-label={t.addCategory}
-            className="inline-flex items-center gap-1 h-10 px-3.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border font-label text-label-sm transition-colors hover:bg-light-surface-container-low dark:hover:bg-dark-card-low active:scale-95"
+            className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-border font-label text-label-sm shadow-rema-card dark:shadow-none press-scale hover:bg-light-surface-container-low dark:hover:bg-dark-card-low"
           >
             <AppIcon name="create_new_folder" size={17} />
             <span>{t.addCategory}</span>
@@ -188,10 +236,10 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
               if (searchOpen) setSearchQuery('');
             }}
             aria-label={t.searchPlaceholder}
-            className={`inline-flex items-center justify-center w-10 h-10 rounded-full border transition-colors ${
+            className={`inline-flex items-center justify-center w-10 h-10 rounded-full border press-scale ${
               searchOpen
-                ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-[#F7F7F5] dark:text-[#141413] dark:border-[#F7F7F5]'
-                : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border'
+                ? 'bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-on-surface dark:text-dark-surface dark:border-dark-on-surface'
+                : 'bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none'
             }`}
           >
             <AppIcon name={searchOpen ? 'close' : 'search'} size={18} />
@@ -202,7 +250,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
       {/* Instant Search Bar */}
       {searchOpen && (
         <div className="-mt-2 animate-popover-enter">
-          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-[#F7F7F5] shadow-sm">
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border focus-within:border-light-primary dark:focus-within:border-dark-on-surface shadow-rema-card dark:shadow-none">
             <AppIcon
               name="search"
               size={18}
@@ -220,10 +268,10 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
         </div>
       )}
 
-      {/* Clean Vertical 2-Column Tactile Grid of Category Cards (No Cramped Carousel!) */}
+      {/* Harmonized 2-Column Bento Grid of Category Cards (AMOLED #111111 / Light #FFFFFF + Tinted Accents) */}
       <section aria-label={t.categoriesTitle} className="grid grid-cols-2 gap-3">
-        {categorySummaries.map(({ category, items: catItems, monthlyTotal }) => {
-          const theme = CATEGORY_THEME_MAP[category.color] || CATEGORY_THEME_MAP.mint;
+        {categorySummaries.map(({ category, items: catItems, monthlyTotal }, index) => {
+          const theme = getCategoryTheme(category.color);
           const isSelected = category.id === activeCategory?.id && !searchQuery.trim();
           const title = getDefaultCategoryName(
             category.id,
@@ -231,78 +279,148 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
             category.nameEn,
             lang
           );
+          const canMovePrev = index > 0;
+          const canMoveNext = index < categorySummaries.length - 1;
 
           return (
-            <button
+            <div
               key={category.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => {
-                hapticLight();
-                setSelectedCatId(category.id);
+                if (reorderMode) return;
+                const curIdx = categories.findIndex((c) => c.id === activeCategory?.id);
+                if (curIdx >= 0 && curIdx !== index) {
+                  setCatNavDir(index > curIdx ? 'forward' : 'backward');
+                }
+                hapticSelection();
+                onSelectCategory(category.id);
                 setSearchQuery('');
               }}
-              className={`rounded-2xl ${theme.bg} ${theme.text} p-4 flex flex-col justify-between min-h-[148px] text-start transition-all duration-state-change active:scale-[0.98] ${
-                isSelected
-                  ? 'shadow-lg ring-2 ring-light-primary dark:ring-[#F7F7F5] ring-offset-2 ring-offset-light-surface dark:ring-offset-dark-surface'
-                  : 'shadow-sm opacity-95 hover:opacity-100'
+              onKeyDown={(e) => {
+                if (reorderMode) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  const curIdx = categories.findIndex((c) => c.id === activeCategory?.id);
+                  if (curIdx >= 0 && curIdx !== index) {
+                    setCatNavDir(index > curIdx ? 'forward' : 'backward');
+                  }
+                  hapticSelection();
+                  onSelectCategory(category.id);
+                  setSearchQuery('');
+                }
+              }}
+              className={`rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-4 flex flex-col justify-between min-h-[172px] text-start border shadow-rema-card dark:shadow-none ${
+                reorderMode
+                  ? 'border-dashed border-light-outline dark:border-[#3A3A40]'
+                  : isSelected
+                  ? `${theme.activeBorder} ring-2 ${theme.activeRing} cursor-pointer press-card`
+                  : 'border-light-outline-variant dark:border-dark-border hover:border-light-outline dark:hover:border-[#323236] cursor-pointer press-card'
               }`}
             >
-              <div className="flex items-start justify-between gap-1.5 w-full">
-                <div className="min-w-0">
-                  <h2 className="font-headline text-[15px] leading-[20px] font-bold line-clamp-2">
+              <div className="flex items-start justify-between gap-2 w-full">
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">
                     {title}
                   </h2>
-                  <p className="font-body text-[12px] mt-0.5 opacity-85">
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                     {t.itemsCount(catItems.length)}
                   </p>
                 </div>
-                <span className="inline-flex items-center justify-center shrink-0 opacity-90">
-                  <AppIcon name={category.icon} size={20} />
+                <span
+                  className={`w-9 h-9 rounded-full inline-flex items-center justify-center shrink-0 border ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder}`}
+                >
+                  <AppIcon name={category.icon} size={18} />
                 </span>
               </div>
 
-              <div className="flex flex-col gap-2.5 mt-3 w-full">
-                {catItems.length > 0 && (
-                  <div
-                    className="flex -space-x-2 rtl:space-x-reverse items-center"
-                    aria-hidden="true"
-                  >
-                    {catItems.slice(0, 3).map((it) => (
-                      <div
-                        key={it.id}
-                        className={`rounded-full border-2 ${theme.border} shadow-sm`}
-                      >
-                        <BrandLogo
-                          name={it.name}
-                          website={it.website}
-                          logoMode={it.logoMode}
-                          brandColor={it.brandColor}
-                          brandTextColor={it.brandTextColor}
-                          brandShort={it.brandShort}
-                          customBadge={it.customBadge}
-                          size="xs"
-                          shape="circle"
-                        />
-                      </div>
-                    ))}
-                    {catItems.length > 3 && (
-                      <span
-                        className={`w-7 h-7 rounded-full bg-light-surface-container-lowest dark:bg-dark-card text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center font-num text-[10px] font-bold border-2 ${theme.border}`}
-                      >
-                        +{catItems.length - 3}
-                      </span>
-                    )}
+              {reorderMode ? (
+                <div className="flex items-center justify-between gap-2 mt-4 pt-2.5 border-t border-light-outline-variant/70 dark:border-dark-outline-variant">
+                  <span className="font-mono text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    #{index + 1}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!canMovePrev}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        hapticLight();
+                        onReorderCategories(index, index - 1);
+                      }}
+                      aria-label="Move category earlier"
+                      className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-30 active:scale-90 transition-transform"
+                    >
+                      <AppIcon name={isRtl ? 'chevron_right' : 'chevron_left'} size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canMoveNext}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        hapticLight();
+                        onReorderCategories(index, index + 1);
+                      }}
+                      aria-label="Move category later"
+                      className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface disabled:opacity-30 active:scale-90 transition-transform"
+                    >
+                      <AppIcon name={isRtl ? 'chevron_left' : 'chevron_right'} size={16} />
+                    </button>
                   </div>
-                )}
-
-                <div className="w-full">
-                  <p className="font-label text-[10px] opacity-80">{t.monthlyTotal}</p>
-                  <p className="font-headline font-num text-[16px] leading-[22px] font-bold tabular-nums mt-0.5 whitespace-nowrap">
-                    {formatMoney(monthlyTotal, currency, lang)}
-                  </p>
                 </div>
-              </div>
-            </button>
+              ) : (
+                <div className="flex flex-col gap-3 mt-3 w-full">
+                  {catItems.length > 0 ? (
+                    <div
+                      className="flex -space-x-2 rtl:space-x-reverse items-center"
+                      aria-hidden="true"
+                    >
+                      {catItems.slice(0, 3).map((it) => (
+                        <div
+                          key={it.id}
+                          className="rounded-full border-2 border-light-surface-container-lowest dark:border-dark-card"
+                        >
+                          <BrandLogo
+                            name={it.name}
+                            website={it.website}
+                            logoMode={it.logoMode}
+                            brandColor={it.brandColor}
+                            brandTextColor={it.brandTextColor}
+                            brandShort={it.brandShort}
+                            customBadge={it.customBadge}
+                            size="xs"
+                            shape="circle"
+                          />
+                        </div>
+                      ))}
+                      {catItems.length > 3 && (
+                        <span className="w-7 h-7 rounded-full bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center font-num text-[10px] font-bold border border-light-outline-variant dark:border-dark-border tabular-nums">
+                          +{catItems.length - 3}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="h-7 flex items-center">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-label text-[10.5px] font-semibold ${theme.badgeBg} ${theme.badgeText}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${theme.swatchBg}`} />
+                        <span>{t.itemsCount(0)}</span>
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="w-full pt-2.5 border-t border-light-outline-variant/70 dark:border-dark-outline-variant">
+                    <p className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {t.monthlyTotal}
+                    </p>
+                    <p className="font-headline font-num text-[17px] leading-[22px] font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums mt-0.5 whitespace-nowrap">
+                      {formatMoney(monthlyTotal, currency, lang)}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
           );
         })}
       </section>
@@ -310,18 +428,27 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
       {/* Active Category Items List */}
       <section className="flex flex-col gap-3">
         <header className="flex items-center justify-between gap-2">
-          <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
-            {searchQuery.trim()
-              ? `"${searchQuery.trim()}"`
-              : activeCategory
-              ? getDefaultCategoryName(
-                  activeCategory.id,
-                  activeCategory.nameAr,
-                  activeCategory.nameEn,
-                  lang
-                )
-              : ''}
-          </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            {activeCategory && !searchQuery.trim() && (
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  getCategoryTheme(activeCategory.color).swatchBg
+                }`}
+              />
+            )}
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface truncate">
+              {searchQuery.trim()
+                ? `"${searchQuery.trim()}"`
+                : activeCategory
+                ? getDefaultCategoryName(
+                    activeCategory.id,
+                    activeCategory.nameAr,
+                    activeCategory.nameEn,
+                    lang
+                  )
+                : ''}
+            </h2>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {t.itemsCount(displayedItems.length)}
@@ -330,25 +457,35 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onAddItemInCategory(activeCategory.id)}
-                className="w-7 h-7 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] inline-flex items-center justify-center active:scale-95 transition-transform"
+                className="w-8 h-8 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface inline-flex items-center justify-center press-scale"
                 aria-label={t.addToCategory}
               >
-                <AppIcon name="add" size={16} strokeWidth={2.4} />
+                <AppIcon name="add" size={17} strokeWidth={2.4} />
               </button>
             )}
           </div>
         </header>
 
+        <div
+          key={searchQuery.trim() ? 'search-results' : activeCategory?.id || 'none'}
+          className={
+            catNavDir === 'forward'
+              ? 'animate-slide-forward'
+              : catNavDir === 'backward'
+              ? 'animate-slide-backward'
+              : ''
+          }
+        >
         {displayedItems.length === 0 ? (
-          <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant/60 dark:border-dark-border shadow-sm flex flex-col items-center gap-3">
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-6 text-center border border-light-outline-variant dark:border-dark-border shadow-rema-card dark:shadow-none flex flex-col items-center gap-3">
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {t.noItemsInCategory}
             </p>
             {activeCategory && !searchQuery.trim() && (
               <button
                 type="button"
                 onClick={() => onAddItemInCategory(activeCategory.id)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-md active:scale-95 transition-transform"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface font-label text-label-md press-scale"
               >
                 <AppIcon name="add" size={17} strokeWidth={2.4} />
                 <span>{t.addToCategory}</span>
@@ -356,7 +493,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
             )}
           </div>
         ) : (
-          <div className="rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-sm border border-light-outline-variant/60 dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/40 dark:divide-dark-border/60">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-card p-2 shadow-rema-card dark:shadow-none border border-light-outline-variant dark:border-dark-border flex flex-col divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant">
             {displayedItems.map((item) => {
               const { year, month0, day } = parseIsoDate(item.renewalDate);
               const isPrepaid = isPrepaidCycle(item.cycle);
@@ -384,20 +521,20 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                 item.cycle === 'yearly' ||
                 item.cycle === 'quarterly' ||
                 item.cycle === 'semi_annual'
-                  ? 'bg-sky text-on-sky dark:bg-dark-sky dark:text-dark-on-sky'
+                  ? 'bg-blue-tint-light text-blue-light dark:bg-blue-tint-dark dark:text-blue-dark'
                   : isPrepaid
-                  ? 'bg-butter text-on-butter dark:bg-dark-butter dark:text-dark-on-butter'
+                  ? 'bg-amber-tint-light text-amber-light dark:bg-amber-tint-dark dark:text-amber-dark'
                   : isInst
-                  ? 'bg-peach text-on-peach dark:bg-dark-peach dark:text-dark-on-peach'
+                  ? 'bg-coral-tint-light text-coral-light dark:bg-coral-tint-dark dark:text-coral-dark'
                   : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant';
 
               return (
                 <div key={item.id} className="flex flex-col">
-                  <div className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-card-low/60 rounded-xl transition-colors">
+                  <div className="flex items-center justify-between p-2.5 sm:p-3 gap-2.5 hover:bg-light-surface-container-low/60 dark:hover:bg-dark-card-low/70 rounded-lg transition-colors">
                     <button
                       type="button"
                       onClick={() => onEditItem(item)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-start"
+                      className="flex items-center gap-3 min-w-0 flex-1 text-start press-card rounded-lg"
                     >
                       <BrandLogo
                         name={item.name}
@@ -434,7 +571,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                           {isInst &&
                             item.totalInstallments &&
                             item.totalInstallments > 0 && (
-                              <span className="font-label text-[10px] text-on-peach dark:text-dark-on-peach bg-peach/60 dark:bg-dark-peach px-2 py-0.5 rounded-full tabular-nums">
+                              <span className="font-label text-[10px] text-coral-light dark:text-coral-dark bg-coral-tint-light dark:bg-coral-tint-dark px-2 py-0.5 rounded-full tabular-nums">
                                 {t.installmentProgress(
                                   item.paidInstallments || 0,
                                   item.totalInstallments
@@ -443,15 +580,17 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                             )}
                         </div>
                         {isPrepaid && startIso && (
-                          <p className="font-label text-[10px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 mt-0.5 tabular-nums">
+                          <p className="font-label text-[10.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums">
                             {t.purchasedOnLabel(formatFullDate(startIso, lang))}
                           </p>
                         )}
                         {debtPct !== null && (
-                          <div className="w-28 h-1.5 rounded-full bg-peach/50 dark:bg-dark-peach overflow-hidden mt-1.5">
-                            <div
-                              className="h-full rounded-full bg-coral dark:bg-dark-on-peach transition-all duration-300"
-                              style={{ width: `${debtPct}%` }}
+                          <div className="mt-1.5">
+                            <GpuProgressBar
+                              percent={debtPct}
+                              isRtl={isRtl}
+                              trackClassName="w-28 h-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-card-low"
+                              fillClassName="bg-coral dark:bg-coral-dark"
                             />
                           </div>
                         )}
@@ -469,7 +608,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                             aria-label={t.notesLabel}
                             className={`w-6 h-6 rounded-full inline-flex items-center justify-center ${
                               isExpanded
-                                ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413]'
+                                ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface'
                                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                             }`}
                           >
@@ -499,20 +638,26 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => {
-                            hapticLight();
-                            onTogglePaid(item.id, currentY, currentM0);
-                          }}
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold transition-all active:scale-95 ${
+                          onClick={() => handleTogglePaidWithFeedback(item.id, isPaid)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold press-scale ${
                             isPaid
                               ? 'accent-pill'
-                              : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-border'
+                              : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-border'
                           }`}
                         >
-                          <AppIcon
-                            name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
-                            size={13}
-                          />
+                          <span
+                            key={isPaid && justPaidIds[item.id] ? 'checked-anim' : 'steady'}
+                            className={
+                              isPaid && justPaidIds[item.id]
+                                ? 'inline-flex items-center justify-center animate-check-reveal'
+                                : 'inline-flex items-center justify-center'
+                            }
+                          >
+                            <AppIcon
+                              name={isPaid ? 'check_circle' : 'radio_button_unchecked'}
+                              size={13}
+                            />
+                          </span>
                           <span>{isPaid ? t.paid : t.markPaid}</span>
                         </button>
                       )}
@@ -520,7 +665,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                   </div>
 
                   {isExpanded && item.notes && (
-                    <div className="animate-popover-enter mx-3 mb-2.5 px-3 py-2 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant/60 dark:border-dark-border">
+                    <div className="animate-popover-enter mx-3 mb-2.5 px-3 py-2 rounded-lg bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border">
                       <p className="font-body text-[12px] leading-[18px] text-light-on-surface dark:text-dark-on-surface">
                         {item.notes}
                       </p>
@@ -531,6 +676,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
             })}
           </div>
         )}
+        </div>
 
         <PausedSection
           items={pausedItems}
@@ -547,11 +693,11 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
       {/* Add Custom Category Modal */}
       {showAddCatModal && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
           onClick={() => setShowAddCatModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl border border-light-outline-variant/60 dark:border-dark-border animate-sheet-enter"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y no-scrollbar rounded-t-2xl sm:rounded-2xl bg-light-surface-container-lowest dark:bg-dark-card p-6 shadow-2xl dark:shadow-none border border-light-outline-variant dark:border-dark-border animate-sheet-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -561,7 +707,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddCatModal(false)}
-                className="w-9 h-9 rounded-full border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface"
+                className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface"
               >
                 <AppIcon name="close" size={18} />
               </button>
@@ -578,29 +724,46 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={t.categoryNamePlaceholder}
                   required
-                  className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-[#F7F7F5] focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5"
+                  className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-dark-on-surface focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface px-3.5 py-2.5"
                 />
               </div>
 
+              {/* Expanded 14-Color Harmonious Palette Picker (7x2 Grid) */}
               <div>
-                <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2">
+                <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2.5">
                   {t.categoryColor}
                 </span>
-                <div className="flex items-center justify-between gap-2 px-1">
-                  {COLOR_KEYS.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setNewColor(key)}
-                      className={`w-9 h-9 rounded-full transition-transform shrink-0 ${
-                        newColor === key
-                          ? 'ring-2 ring-light-primary dark:ring-[#F7F7F5] ring-offset-2 dark:ring-offset-dark-card scale-110'
-                          : 'border border-black/10 dark:border-white/10'
-                      }`}
-                      style={{ backgroundColor: CATEGORY_THEME_MAP[key].swatch }}
-                      aria-label={key}
-                    />
-                  ))}
+                <div className="grid grid-cols-7 gap-2.5 justify-items-center py-1">
+                  {CATEGORY_COLOR_KEYS.map((key) => {
+                    const token = getCategoryTheme(key);
+                    const selected = newColor === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          hapticLight();
+                          setNewColor(key);
+                        }}
+                        className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-transform shrink-0 ${token.swatchBg} ${
+                          selected
+                            ? 'ring-2 ring-light-primary dark:ring-dark-on-surface ring-offset-2 ring-offset-light-surface-container-lowest dark:ring-offset-dark-card scale-110'
+                            : 'border border-black/10 dark:border-white/10 hover:scale-105'
+                        }`}
+                        aria-label={key}
+                        aria-pressed={selected}
+                      >
+                        {selected && (
+                          <AppIcon
+                            name="check"
+                            size={15}
+                            strokeWidth={2.8}
+                            className={token.checkText}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -608,19 +771,56 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
                 <span className="block font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-2">
                   {t.categoryIcon}
                 </span>
-                <div className="grid grid-cols-6 gap-2">
-                  {CATEGORY_ICONS.map((icon) => (
+
+                {/* Open Custom Emoji Keyboard Input */}
+                <div className="flex items-center gap-2 mb-2.5">
+                  <button
+                    type="button"
+                    onClick={() => customEmojiInputRef.current?.focus()}
+                    className={`w-10 h-10 rounded-xl inline-flex items-center justify-center border shrink-0 transition-colors ${
+                      !isKnownIconName(newIcon)
+                        ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface border-light-primary dark:border-dark-on-surface'
+                        : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border'
+                    }`}
+                    aria-label={t.customEmojiLabel}
+                  >
+                    {!isKnownIconName(newIcon) ? (
+                      <span className="text-lg leading-none">{newIcon}</span>
+                    ) : (
+                      <AppIcon name="smile_plus" size={18} />
+                    )}
+                  </button>
+                  <input
+                    ref={customEmojiInputRef}
+                    type="text"
+                    value={!isKnownIconName(newIcon) ? newIcon : ''}
+                    onChange={(e) => {
+                      const picked = extractLastGrapheme(e.target.value);
+                      if (picked) setNewIcon(picked);
+                    }}
+                    placeholder={t.customEmojiPlaceholder}
+                    aria-label={t.customEmojiLabel}
+                    className="flex-1 min-w-0 rounded-xl bg-light-surface-container-low dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border focus:border-light-primary dark:focus:border-dark-on-surface focus:ring-0 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant px-3 py-2"
+                  />
+                </div>
+
+                {/* Expanded 30-Icon Curated Grid */}
+                <div className="grid grid-cols-6 gap-2 max-h-40 overflow-y-auto no-scrollbar p-0.5">
+                  {CATEGORY_ICON_OPTIONS.map((icon) => (
                     <button
                       key={icon}
                       type="button"
-                      onClick={() => setNewIcon(icon)}
+                      onClick={() => {
+                        hapticLight();
+                        setNewIcon(icon);
+                      }}
                       className={`h-10 rounded-xl inline-flex items-center justify-center border transition-colors ${
                         newIcon === icon
-                          ? 'bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] border-light-primary dark:border-[#F7F7F5]'
-                          : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant/60 dark:border-dark-border'
+                          ? 'bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface border-light-primary dark:border-dark-on-surface'
+                          : 'bg-light-surface-container-low dark:bg-dark-card-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-border'
                       }`}
                     >
-                      <AppIcon name={icon} size={19} />
+                      <AppIcon name={icon} size={18} />
                     </button>
                   ))}
                 </div>
@@ -628,7 +828,7 @@ export const CategoriesShelfScreen: React.FC<CategoriesShelfScreenProps> = ({
 
               <button
                 type="submit"
-                className="w-full mt-2 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] py-3.5 font-label text-label-lg shadow-md active:scale-95 transition-transform"
+                className="w-full mt-2 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface py-3.5 font-label text-label-lg shadow-sm dark:shadow-none press-scale"
               >
                 {t.createCategory}
               </button>

@@ -22,7 +22,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Deep links for Android Home Screen Widgets: rema://home, rema://insights, rema://add -->
+            <!-- Deep links for Android Home Screen Widgets: rema://home, rema://insights, rema://categories, rema://add -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -32,69 +32,69 @@
 
         </activity>
 
-        <!-- Widget 1: Remaining Compact (2x1) -->
+        <!-- Widget 1: Next Bill Countdown (2x2 Small) -->
         <receiver
-            android:name=".widgets.RemainingCompactWidgetProvider"
+            android:name=".widgets.NextBillCountdownWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_remaining_label">
+            android:label="@string/widget_next_bill_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_remaining_info" />
+                android:resource="@xml/widget_next_bill_info" />
         </receiver>
 
-        <!-- Widget 2: Next Up Spotlight (2x2) -->
+        <!-- Widget 2: Monthly Pulse / Spend Meter (2x2 Small) -->
         <receiver
-            android:name=".widgets.NextUpSpotlightWidgetProvider"
+            android:name=".widgets.MonthlyPulseWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_next_up_label">
+            android:label="@string/widget_monthly_pulse_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_next_up_info" />
+                android:resource="@xml/widget_monthly_pulse_info" />
         </receiver>
 
-        <!-- Widget 3: Upcoming List (4x2) -->
+        <!-- Widget 3: Upcoming Agenda & Timeline (4x2 Medium) -->
         <receiver
-            android:name=".widgets.UpcomingListWidgetProvider"
+            android:name=".widgets.UpcomingAgendaWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_upcoming_label">
+            android:label="@string/widget_upcoming_agenda_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_upcoming_info" />
+                android:resource="@xml/widget_upcoming_agenda_info" />
         </receiver>
 
-        <!-- Widget 4: Insights Bento (4x2) -->
+        <!-- Widget 4: Categories & Spending Breakdown (4x2 Medium) -->
         <receiver
-            android:name=".widgets.InsightsBentoWidgetProvider"
+            android:name=".widgets.CategoriesBreakdownWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_insights_label">
+            android:label="@string/widget_categories_breakdown_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_insights_info" />
+                android:resource="@xml/widget_categories_breakdown_info" />
         </receiver>
 
-        <!-- Widget 5: All-in-One Dashboard (4x3) -->
+        <!-- Widget 5: Installments & Progress Bars (4x2 Medium) -->
         <receiver
-            android:name=".widgets.DashboardWidgetProvider"
+            android:name=".widgets.InstallmentsProgressWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_dashboard_label">
+            android:label="@string/widget_installments_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_dashboard_info" />
+                android:resource="@xml/widget_installments_progress_info" />
         </receiver>
 
         <provider
@@ -113,4 +113,5 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

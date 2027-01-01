@@ -30,7 +30,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={() => onSelectTab(id)}
         aria-current={isActive ? 'page' : undefined}
-        className={`flex flex-col items-center justify-center h-12 px-1.5 rounded-full transition-all duration-state-change ease-state-change min-w-0 ${
+        className={`flex flex-col items-center justify-center h-12 px-1.5 rounded-full press-scale min-w-0 ${
           isActive
             ? 'accent-pill'
             : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -49,7 +49,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-safe-nav left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-24px)] max-w-[396px] rounded-full bg-light-surface-container-lowest/95 dark:bg-dark-nav/95 backdrop-blur-md shadow-rema-nav dark:shadow-rema-nav-dark border border-light-outline-variant/75 dark:border-dark-border px-2 py-1.5 grid grid-cols-[1fr_1fr_auto_1fr_1fr] items-center gap-1 transition-colors duration-200"
+      className="fixed bottom-safe-nav left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-24px)] max-w-[396px] rounded-full bg-light-surface-container-lowest/95 dark:bg-dark-nav/95 backdrop-blur-md shadow-rema-nav dark:shadow-none border border-light-outline-variant dark:border-dark-border px-2 py-1.5 grid grid-cols-[1fr_1fr_auto_1fr_1fr] items-center gap-1 transition-colors duration-200"
     >
       {renderTab('calendar', Calendar, t.navCalendar)}
       {renderTab('categories', LayoutGrid, t.navCategories)}
@@ -58,7 +58,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={onAddClick}
         aria-label={t.addSubscription}
-        className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] shadow-md mx-1 shrink-0 transition-transform duration-state-change ease-state-change active:scale-95 hover:bg-light-primary-container dark:hover:bg-white"
+        className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface shadow-md dark:shadow-none mx-1 shrink-0 press-scale hover:bg-light-primary-container dark:hover:bg-white"
       >
         <Plus size={24} strokeWidth={2.4} className="block" aria-hidden="true" />
       </button>

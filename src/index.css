@@ -5,50 +5,50 @@
 @layer base {
   :root,
   html[data-accent="classic"] {
-    --accent-pill-bg: #C6ECC2;
-    --accent-pill-fg: #132B12;
-    --accent-pill-dark-bg: #1A311E;
-    --accent-pill-dark-fg: #C6ECC2;
+    --accent-pill-bg: #ECFDF5;
+    --accent-pill-fg: #047857;
+    --accent-pill-dark-bg: #0B221A;
+    --accent-pill-dark-fg: #34D399;
   }
 
   html[data-accent="ocean"] {
-    --accent-pill-bg: #CBE3FF;
-    --accent-pill-fg: #102845;
-    --accent-pill-dark-bg: #162B45;
-    --accent-pill-dark-fg: #CBE3FF;
+    --accent-pill-bg: #EFF6FF;
+    --accent-pill-fg: #2563EB;
+    --accent-pill-dark-bg: #0F1C2E;
+    --accent-pill-dark-fg: #60A5FA;
   }
 
   html[data-accent="sage"] {
-    --accent-pill-bg: #D5E8D4;
-    --accent-pill-fg: #1D3520;
-    --accent-pill-dark-bg: #203324;
-    --accent-pill-dark-fg: #CDE3CC;
+    --accent-pill-bg: #F0FDFA;
+    --accent-pill-fg: #0D9488;
+    --accent-pill-dark-bg: #0A211F;
+    --accent-pill-dark-fg: #2DD4BF;
   }
 
   html[data-accent="terracotta"] {
-    --accent-pill-bg: #FCD7C2;
-    --accent-pill-fg: #3D1C0B;
-    --accent-pill-dark-bg: #3C2217;
-    --accent-pill-dark-fg: #FCD7C2;
+    --accent-pill-bg: #FFF7ED;
+    --accent-pill-fg: #C2410C;
+    --accent-pill-dark-bg: #26160B;
+    --accent-pill-dark-fg: #FB923C;
   }
 
   html[data-accent="mono"] {
-    --accent-pill-bg: #141413;
+    --accent-pill-bg: #111827;
     --accent-pill-fg: #FFFFFF;
-    --accent-pill-dark-bg: #F5F5F2;
-    --accent-pill-dark-fg: #141413;
+    --accent-pill-dark-bg: #F5F5F7;
+    --accent-pill-dark-fg: #000000;
   }
 
   html {
-    background-color: #F7F7F5;
-    color: #181817;
+    background-color: #F6F7F8;
+    color: #111827;
     -webkit-tap-highlight-color: transparent;
     color-scheme: light;
   }
 
   html.dark {
-    background-color: #111110;
-    color: #F5F5F2;
+    background-color: #000000;
+    color: #F5F5F7;
     color-scheme: dark;
   }
 
@@ -123,6 +123,20 @@ html.dark .accent-pill {
   scrollbar-width: none;
 }
 
+:root {
+  --motion-state-duration: 120ms;
+  --motion-state-easing: ease-out;
+  --motion-surface-duration: 240ms;
+  --motion-surface-easing: cubic-bezier(0.2, 0, 0, 1);
+  --motion-exit-duration: 160ms;
+  --motion-exit-easing: cubic-bezier(0.3, 0, 1, 1);
+  --slide-dir: 1;
+}
+
+html[dir="rtl"] {
+  --slide-dir: -1;
+}
+
 @keyframes sheetSlideUp {
   from {
     transform: translateY(100%);
@@ -144,7 +158,7 @@ html.dark .accent-pill {
 @keyframes popoverEnter {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.98);
+    transform: translateY(-6px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -152,16 +166,175 @@ html.dark .accent-pill {
   }
 }
 
-.animate-sheet-enter {
-  animation: sheetSlideUp 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+@keyframes dayCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.animate-backdrop-enter {
-  animation: backdropFadeIn 180ms ease-out forwards;
+@keyframes daySelectPop {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: scale(1);
+  }
 }
 
-.animate-popover-enter {
-  animation: popoverEnter 200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+@keyframes checkReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes slideInForward {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(14px * var(--slide-dir)), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slideInBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(-14px * var(--slide-dir)), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes barRevealX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes barRiseY {
+  from {
+    opacity: 0.35;
+    transform: scaleY(0.14);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes pinShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-8px);
+  }
+  40%, 80% {
+    transform: translateX(8px);
+  }
+}
+
+/* Tactile press-down feedback (120ms ease-out, GPU-composited scale(0.97)) */
+.press-scale,
+.press-card {
+  transition:
+    transform var(--motion-state-duration) var(--motion-state-easing),
+    opacity var(--motion-state-duration) var(--motion-state-easing),
+    background-color var(--motion-state-duration) var(--motion-state-easing),
+    border-color var(--motion-state-duration) var(--motion-state-easing),
+    color var(--motion-state-duration) var(--motion-state-easing);
+}
+
+.gpu-bar-fill {
+  transform-origin: left center;
+}
+
+html[dir="rtl"] .gpu-bar-fill {
+  transform-origin: right center;
+}
+
+.gpu-bar-col {
+  transform-origin: center bottom;
+}
+
+/* Opt-in to spatial/composited motion only when user has not enabled reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .press-scale:active:not(:disabled),
+  .press-card:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .animate-sheet-enter {
+    animation: sheetSlideUp var(--motion-surface-duration) var(--motion-surface-easing) both;
+  }
+
+  .animate-backdrop-enter {
+    animation: backdropFadeIn var(--motion-exit-duration) ease-out both;
+  }
+
+  .animate-popover-enter {
+    animation: popoverEnter var(--motion-surface-duration) var(--motion-surface-easing) both;
+  }
+
+  .animate-day-card-enter {
+    animation: dayCardEnter var(--motion-surface-duration) var(--motion-surface-easing) both;
+  }
+
+  .animate-day-select {
+    animation: daySelectPop var(--motion-state-duration) var(--motion-state-easing) both;
+  }
+
+  .animate-check-reveal {
+    animation: checkReveal 200ms var(--motion-surface-easing) both;
+  }
+
+  .animate-slide-forward {
+    animation: slideInForward var(--motion-surface-duration) var(--motion-surface-easing) both;
+  }
+
+  .animate-slide-backward {
+    animation: slideInBackward var(--motion-surface-duration) var(--motion-surface-easing) both;
+  }
+
+  .animate-bar-reveal-x {
+    transform-origin: left center;
+    animation: barRevealX var(--motion-surface-duration) var(--motion-surface-easing) backwards;
+  }
+
+  html[dir="rtl"] .animate-bar-reveal-x {
+    transform-origin: right center;
+  }
+
+  .gpu-bar-fill {
+    transition: clip-path var(--motion-surface-duration) var(--motion-surface-easing);
+  }
+
+  .animate-bar-rise-y {
+    animation: barRiseY var(--motion-surface-duration) var(--motion-surface-easing) backwards;
+  }
+
+  .animate-pin-shake {
+    animation: pinShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
 }
 
 /* Safe-area spacing for Android & iOS standalone / WebView mode */

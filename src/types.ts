@@ -30,7 +30,21 @@ export type TabId = 'calendar' | 'categories' | 'insights' | 'settings';
 
 export type StartTabId = 'calendar' | 'categories' | 'insights';
 
-export type CategoryColorKey = 'royal' | 'butter' | 'coral' | 'mint' | 'sky' | 'peach';
+export type CategoryColorKey =
+  | 'mint'
+  | 'emerald'
+  | 'teal'
+  | 'sky'
+  | 'royal'
+  | 'indigo'
+  | 'lavender'
+  | 'rose'
+  | 'coral'
+  | 'peach'
+  | 'butter'
+  | 'bronze'
+  | 'slate'
+  | 'charcoal';
 
 export type LogoMode = 'auto' | 'custom';
 
@@ -55,6 +69,8 @@ export type ExternalNotificationChannelType = 'general' | 'upcoming' | 'due';
 
 export interface SoundSettings {
   internalEnabled: boolean;
+  /** Optional explicit haptics toggle; defaults to internalEnabled when omitted (additive migration). */
+  hapticsEnabled?: boolean;
   /** Master internal sound scale (0..100). At 100%, events play at their calibrated defaults (35%, 55%, 65%). */
   internalVolume: number;
   internalSounds: Record<InternalSoundEvent, SoundId>;
@@ -80,6 +96,28 @@ export interface CustomBadge {
   textColor: string;
 }
 
+export type AppLockDelay = 0 | 60 | 300;
+
+export interface AppLockSettings {
+  enabled: boolean;
+  /** Salted SHA-256 hex digest of the 4-digit PIN */
+  pinHash?: string;
+  biometricEnabled: boolean;
+  /** Lock delay in seconds after app moves to background (0 = immediately) */
+  delaySeconds: AppLockDelay;
+}
+
+export type ExchangeRatesSource = 'default' | 'online' | 'manual';
+
+export interface PaymentMethod {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  icon: string;
+  color: CategoryColorKey;
+  isDefault?: boolean;
+}
+
 export interface SubscriptionItem {
   id: string;
   name: string;
@@ -98,7 +136,8 @@ export interface SubscriptionItem {
   brandShort?: string;
   customBadge?: CustomBadge;
   status?: SubscriptionStatus;
-  paymentMethod?: string;
+  paymentMethodId?: string;
+  paymentMethod?: string; // Legacy free-text fallback / display snapshot
   notes?: string;
   reminderEnabled?: boolean;
   reminderDaysBefore?: number;
@@ -136,13 +175,17 @@ export interface AppSettings {
   theme: ThemeMode;
   accentPreset: AccentPreset;
   defaultTab: StartTabId;
+  lastSelectedCategoryId?: string;
   monthlyBudget?: number; // Optional monthly spending target in app currency
   usdToSarRate: number;
   customRates?: Record<string, number>; // Custom currency units per 1 USD
+  ratesLastUpdated?: string; // ISO timestamp of last online/manual rate update
+  ratesSource?: ExchangeRatesSource;
   onboardingCompleted?: boolean;
   notificationTime: string; // 'HH:mm'
   sounds?: SoundSettings;
   widgets?: WidgetSettings;
+  appLock?: AppLockSettings;
 }
 
 export type PaidRecords = Record<string, boolean>;
@@ -152,6 +195,7 @@ export interface AppState {
   schemaTag?: string;
   items: SubscriptionItem[];
   categories: Category[];
+  paymentMethods: PaymentMethod[];
   paidRecords: PaidRecords;
   settings: AppSettings;
 }

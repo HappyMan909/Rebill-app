@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_remaining_label">今月の残り</string>
-    <string name="widget_remaining_desc">今月の残り金額と支払い進捗</string>
-    <string name="widget_next_up_label">次回の更新</string>
-    <string name="widget_next_up_desc">直近の更新予定とカウントダウン</string>
-    <string name="widget_upcoming_label">まもなく更新</string>
-    <string name="widget_upcoming_desc">今後の更新予定と残り合計</string>
-    <string name="widget_insights_label">クイック分析</string>
-    <string name="widget_insights_desc">実質月額コストと分割払いの進捗</string>
-    <string name="widget_dashboard_label">オールインワン</string>
-    <string name="widget_dashboard_desc">残り金額・今後の更新・クイック追加ボタン</string>
-    <string name="widget_empty_upcoming">今後の予定はありません</string>
+    <string name="widget_next_bill_label">次回の支払い</string>
+    <string name="widget_next_bill_desc">アイコン・金額・カウントダウン付きの次回請求</string>
+    <string name="widget_monthly_pulse_label">月間パルス</string>
+    <string name="widget_monthly_pulse_desc">今月の合計、支払済・残額とプログレスバー</string>
+    <string name="widget_upcoming_agenda_label">今後の予定</string>
+    <string name="widget_upcoming_agenda_desc">今月の合計と直近3件の支払い予定</string>
+    <string name="widget_categories_breakdown_label">カテゴリ別支出</string>
+    <string name="widget_categories_breakdown_desc">実質月額コストと上位カテゴリの内訳</string>
+    <string name="widget_installments_label">進行中の分割払い</string>
+    <string name="widget_installments_desc">分割払いやプリペイドの進捗をバーで表示</string>
+    <string name="widget_empty_upcoming">今後の支払いはありません</string>
+    <string name="widget_empty_categories">有効なカテゴリはありません</string>
+    <string name="widget_empty_installments">進行中の分割・プリペイドはありません</string>
 </resources>

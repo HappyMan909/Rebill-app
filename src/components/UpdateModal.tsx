@@ -40,14 +40,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/50 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/60 backdrop-blur-[2px] animate-backdrop-enter overscroll-none touch-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"
       onClick={() => onDismiss(true)}
     >
       <div
-        className="w-full max-w-sm rounded-3xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant/60 dark:border-dark-border shadow-2xl p-5 flex flex-col gap-4 animate-popover-enter overscroll-contain touch-auto"
+        className="w-full max-w-sm rounded-3xl bg-light-surface-container-lowest dark:bg-dark-card border border-light-outline-variant dark:border-dark-border shadow-2xl dark:shadow-none p-5 flex flex-col gap-4 animate-popover-enter overscroll-contain touch-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -121,7 +121,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           <button
             type="button"
             onClick={handleDownload}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-[#F7F7F5] dark:text-[#141413] font-label text-label-md font-semibold active:scale-95 transition-transform"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary dark:bg-dark-on-surface dark:text-dark-surface font-label text-label-md font-semibold active:scale-95 transition-transform"
           >
             <AppIcon name="download" size={16} />
             <span>{t.updateDownloadBtn}</span>

@@ -1,4 +1,7 @@
-import type { AppState, Category, CategoryColorKey } from '../types';
+import type { AppState, Category, PaymentMethod } from '../types';
+import { CATEGORY_COLOR_KEYS, CATEGORY_THEME_MAP, getCategoryTheme } from './palette';
+
+export { CATEGORY_COLOR_KEYS, CATEGORY_THEME_MAP, getCategoryTheme };
 
 export const CLEAN_START_VERSION = 6;
 export const CLEAN_START_SCHEMA_TAG = 'CLEAN_START_V2';
@@ -38,51 +41,63 @@ export const DEFAULT_CATEGORIES: Category[] = [
   },
 ];
 
-export const CATEGORY_THEME_MAP: Record<
-  CategoryColorKey,
-  { bg: string; text: string; border: string; swatch: string }
-> = {
-  royal: {
-    bg: 'bg-royal dark:bg-dark-royal',
-    text: 'text-on-royal dark:text-dark-on-royal',
-    border: 'border-royal dark:border-dark-royal',
-    swatch: '#3E5CE8',
+export const DEFAULT_PAYMENT_METHODS: PaymentMethod[] = [
+  {
+    id: 'mada',
+    nameAr: 'مدى',
+    nameEn: 'Mada',
+    icon: 'credit_score',
+    color: 'mint',
+    isDefault: true,
   },
-  butter: {
-    bg: 'bg-butter dark:bg-dark-butter',
-    text: 'text-on-butter dark:text-dark-on-butter',
-    border: 'border-butter dark:border-dark-butter',
-    swatch: '#FFF0A8',
+  {
+    id: 'travel_card',
+    nameAr: 'بطاقة السفر',
+    nameEn: 'Travel Card',
+    icon: 'flight',
+    color: 'sky',
+    isDefault: true,
   },
-  coral: {
-    bg: 'bg-coral dark:bg-dark-coral',
-    text: 'text-on-coral dark:text-dark-on-coral',
-    border: 'border-coral dark:border-dark-coral',
-    swatch: '#B84744',
+  {
+    id: 'stc_pay',
+    nameAr: 'STC Pay',
+    nameEn: 'STC Pay',
+    icon: 'smartphone',
+    color: 'lavender',
+    isDefault: true,
   },
-  mint: {
-    bg: 'bg-mint dark:bg-dark-mint',
-    text: 'text-on-mint dark:text-dark-on-mint',
-    border: 'border-mint dark:border-dark-mint',
-    swatch: '#C6ECC2',
+  {
+    id: 'apple_pay',
+    nameAr: 'Apple Pay',
+    nameEn: 'Apple Pay',
+    icon: 'account_balance_wallet',
+    color: 'charcoal',
+    isDefault: true,
   },
-  sky: {
-    bg: 'bg-sky dark:bg-dark-sky',
-    text: 'text-on-sky dark:text-dark-on-sky',
-    border: 'border-sky dark:border-dark-sky',
-    swatch: '#CBE3FF',
+  {
+    id: 'visa_mastercard',
+    nameAr: 'Visa / Mastercard',
+    nameEn: 'Visa / Mastercard',
+    icon: 'landmark',
+    color: 'royal',
+    isDefault: true,
   },
-  peach: {
-    bg: 'bg-peach dark:bg-dark-peach',
-    text: 'text-on-peach dark:text-dark-on-peach',
-    border: 'border-peach dark:border-dark-peach',
-    swatch: '#FCD7C2',
-  },
-};
+];
+
+export const PAYMENT_METHOD_ICON_OPTIONS: string[] = [
+  'credit_score',
+  'account_balance_wallet',
+  'landmark',
+  'flight',
+  'smartphone',
+  'payments',
+  'piggy_bank',
+  'shield',
+];
 
 export const PAYMENT_METHOD_SUGGESTIONS = {
-  ar: ['Apple Pay', 'مدى', 'بطاقة رقمية', 'STC Pay'],
-  en: ['Apple Pay', 'Mada', 'Virtual Card', 'STC Pay'],
+  ar: ['Apple Pay', 'مدى', 'بطاقة السفر', 'STC Pay'],
+  en: ['Apple Pay', 'Mada', 'Travel Card', 'STC Pay'],
 };
 
 /**
@@ -95,6 +110,7 @@ export function createEmptyState(): AppState {
     schemaTag: CLEAN_START_SCHEMA_TAG,
     items: [],
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    paymentMethods: DEFAULT_PAYMENT_METHODS.map((pm) => ({ ...pm })),
     paidRecords: {},
     settings: {
       language: 'en',

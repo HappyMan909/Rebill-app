@@ -2,23 +2,27 @@
 
 <img src="public/icon-192.png" alt="Rebill app icon" width="96" height="96" style="border-radius: 22px;" />
 
-# Rebill — Subscriptions, Bills & Installments Manager
+# Rebill
 
-**A tactile, privacy-first Android app for tracking recurring subscriptions, bills, and installment plans — 100% offline with zero bank linking and zero tracking.**
+### Tactile, Privacy-First Subscriptions, Bills & Installments Manager for Android
+
+**Track every recurring subscription, prepaid pass, and installment plan in one calm, 100% offline Android app — zero accounts, zero bank linking, zero tracking.**
 
 <p>
-  <a href="https://github.com/HappyMan909/Rebill-app/releases/latest">
-    <img src="https://img.shields.io/github/v/release/HappyMan909/Rebill-app?style=for-the-badge&color=132B12&labelColor=C6ECC2&label=Latest%20Release" alt="Latest Release" />
+  <a href="https://github.com/HappyMan909/Rebill-app/releases/tag/v1.1.0">
+    <img src="https://img.shields.io/badge/Version-v1.1.0-10B981?style=for-the-badge&labelColor=111111" alt="Version v1.1.0" />
   </a>
-  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Platform Android" />
-  <img src="https://img.shields.io/badge/Languages-10%20(RTL%2FLTR)-3E5CE8?style=for-the-badge" alt="10 Languages" />
-  <img src="https://img.shields.io/badge/Offline-100%25-141413?style=for-the-badge" alt="100% Offline" />
-  <img src="https://img.shields.io/badge/Privacy-First-B84744?style=for-the-badge" alt="Privacy-First" />
+  <a href="https://github.com/HappyMan909/Rebill-app/releases/latest">
+    <img src="https://img.shields.io/badge/Android-Signed%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=111111" alt="Android Signed APK" />
+  </a>
+  <img src="https://img.shields.io/badge/Languages-10%20(RTL%2FLTR)-3B82F6?style=for-the-badge&labelColor=111111" alt="10 Languages RTL/LTR" />
+  <img src="https://img.shields.io/badge/Offline--First-100%25%20Local-14B8A6?style=for-the-badge&labelColor=111111" alt="100% Offline-First" />
+  <img src="https://img.shields.io/badge/Theme-True--Black%20AMOLED-000000?style=for-the-badge&labelColor=242424" alt="True-Black AMOLED" />
 </p>
 
 <p>
   <a href="https://github.com/HappyMan909/Rebill-app/releases/latest">
-    <img src="https://img.shields.io/badge/Download%20Latest%20APK-Android%20(Signed%20Release)-141413?style=for-the-badge&logo=android&logoColor=C6ECC2" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/Download%20Rebill%20v1.1.0%20APK-Latest%20Release-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Download Rebill v1.1.0 APK" />
   </a>
 </p>
 
@@ -26,61 +30,82 @@
 
 ---
 
-## Screenshots
+## Visual Showcase
 
 <p align="center">
-  <img src="docs/screenshots/home-light.png" alt="Home and Spiral Calendar in Light Mode" width="18%" />
+  <img src="docs/screenshots/analytics-dark.png" alt="Rebill Analytics in True-Black AMOLED Dark Mode with Payment Methods Breakdown" width="31%" />
   &nbsp;
-  <img src="docs/screenshots/home-dark.png" alt="Home and Spiral Calendar in Dark Mode" width="18%" />
+  <img src="docs/screenshots/analytics-light.png" alt="Rebill Analytics in Crisp Light Mode" width="31%" />
   &nbsp;
-  <img src="docs/screenshots/categories.png" alt="Categories Grid" width="18%" />
-  &nbsp;
-  <img src="docs/screenshots/insights.png" alt="Spending Insights Bento Grid" width="18%" />
-  &nbsp;
-  <img src="docs/screenshots/add-sheet.png" alt="Add Subscription Sheet with Offline Brand Search" width="18%" />
+  <img src="docs/screenshots/calendar-dark.png" alt="Rebill Tactile Spiral Calendar in AMOLED Dark Mode" width="31%" />
+</p>
+<p align="center">
+  <sub><strong>Analytics (True-Black AMOLED)</strong> · <strong>Analytics (Crisp Light)</strong> · <strong>Spiral Calendar &amp; Day Breakdown</strong></sub>
 </p>
 
 <p align="center">
-  <sub>Light Calendar · Dark Calendar · Categories · Insights · Add Sheet &amp; Brand Search</sub>
+  <img src="docs/screenshots/categories-dark.png" alt="Rebill Categories and Multi-Currency Auto-Conversion in AMOLED Dark Mode" width="31%" />
+  &nbsp;
+  <img src="docs/screenshots/widgets-showcase.png" alt="5 Native Android Bento Widgets in True-Black AMOLED and Crisp Light Modes" width="31%" />
+  &nbsp;
+  <img src="docs/screenshots/security-lock-dark.png" alt="Rebill AMOLED Biometric and 4-Digit PIN App Lock Screen" width="31%" />
+</p>
+<p align="center">
+  <sub><strong>Categories &amp; Multi-Currency</strong> · <strong>5 Native Android Bento Widgets</strong> · <strong>Biometric &amp; PIN App Lock</strong></sub>
 </p>
 
 ---
 
-## Why Rebill?
+## What's New in v1.1.0
 
-Most subscription trackers want your bank credentials, cloud accounts, or monthly fees. **Rebill** keeps everything fast, calm, and strictly on your device.
-
-### Key Features
-
-- **Tactile Spiral Calendar** — See every renewal plotted on an interactive monthly desk calendar with one-tap paid toggling, remaining balance hero, and cycle filters (`All`, `Monthly`, `Yearly`).
-- **109 Offline Brand Logos** — Instant autocomplete search with bundled high-contrast logos for streaming, gaming, cloud, telecom, and installment services — no network required.
-- **10 Languages with Full RTL / LTR Support** — English, العربية, Español, Français, Deutsch, Türkçe, हिन्दी, Bahasa Indonesia, 中文, and 日本語.
-- **40 Supported Currencies** — Multi-currency tracking with automatic conversion into your primary currency and customizable exchange rates.
-- **5 Native Android Home Screen Widgets** — Remaining Compact (`2×1`), Next Up Spotlight (`2×2`), Upcoming List (`4×2`), Insights Bento (`4×2`), and All-in-One Dashboard (`4×3`), with theme, opacity, and privacy masking (`•••`).
-- **Custom Offline Sound Identity & Local Reminders** — Choose from 10 bundled notification tones per channel (`General`, `Upcoming`, `Due`) and set exact reminder lead days per subscription.
-- **Print-Ready A4 PDF Reports** — Generate clean weekly, monthly, yearly, or custom-range PDF summaries and share directly via the native Android Share Sheet.
-- **Native JSON Backup & Restore** — Export and restore full backups safely on Android using native file sharing — zero cloud lock-in.
-- **Built-in Update Checker** — Automatically and manually checks GitHub Releases inside **Settings** so you can install newer signed builds right over the existing app with **zero data loss**.
-- **Light / Dark / System + 5 Accent Themes** — Classic Mint, Ocean, Sage, Terracotta, and Monochrome presets.
-- **100% Offline & Zero Tracking** — No accounts, no analytics SDKs, no ads, and no bank linking. Your data lives exclusively in local storage on your phone.
+- **True-Black AMOLED & Crisp Light Redesign** — Rebuilt surfaces (`#000000` AMOLED canvas, `#111111` elevated cards, `#F6F7F8` crisp light canvas) with a harmonized 7-core semantic color palette and calibrated contrast.
+- **5 Native Android Bento Widgets** — Redesigned Kotlin `AppWidgetProvider` suite (**Next Bill Countdown** `2×2`, **Monthly Pulse** `2×2`, **Upcoming Agenda** `4×2`, **Categories Breakdown** `4×2`, and **Installments Progress** `4×2`) with AMOLED Dark & Light themes, opacity presets, privacy masking (`•••`), live in-app preview, and full RTL/LTR layout mirroring.
+- **Payment Methods Tracking** — Assign cards and wallets (Mada, Travel Card, Apple Pay, STC Pay, Visa/Mastercard, or custom cards) to every subscription and see the exact amount needed per card in Analytics (**Due by Payment Method**).
+- **Multi-Currency Auto-Conversion** — Track subscriptions in any of **40 currencies** with automatic conversion to your main currency, dual-currency display, optional live online FX sync, and manual rate overrides.
+- **Biometric & 4-Digit PIN App Lock** — Optional offline privacy lock powered by native Android `BiometricPrompt` and salted SHA-256 PIN hashing with configurable auto-lock delay (`Immediately`, `1 min`, `5 min`).
+- **Overhauled Arabic/RTL & Multi-Language PDF Reports** — Clean print-ready A4 statements with crisp Arabic shaping, payment-method totals, installment summaries, and native Android sharing.
+- **Expanded Icons, Open Emoji Picker & Category Ordering** — 30 curated icons, 14 harmonious category colors, custom emoji keyboard input, and one-tap category reordering.
+- **120fps Micro-Interactions & Settings-Aware Haptics** — GPU-composited (`transform`, `opacity`, `clip-path`) transitions, RTL-aware directional navigation, tactile `scale(0.97)` feedback, smooth checkmark reveals, tabular numeric transitions, and full `prefers-reduced-motion` compliance.
 
 ---
 
-## How to Install on Android
+## Key Features
 
-1. Open the [Releases page](https://github.com/HappyMan909/Rebill-app/releases/latest) and download **`Rebill-v1.0.0.apk`** (or the latest version).
-2. Tap the downloaded APK on your phone (allow *Install unknown apps* if Android prompts you for your browser/file manager).
-3. Tap **Install** and launch **Rebill** — future updates install right over your existing app without losing any data.
+| Area | Capabilities |
+|---|---|
+| **Tactile Spiral Calendar** | Monthly desk-calendar layout with current-month badge, quick month/year jumper, expandable day breakdown card, one-tap paid toggle, and smart sorting (`Date`, `Amount`, `Name`, `Category`, `Cycle`). |
+| **Flexible Billing Lifecycles** | Supports **Monthly**, **Quarterly**, **Semi-Annual**, **Yearly**, **Installment Plans** (Tabby, Tamara, BNPL with automatic remaining-balance tracking), and **Prepaid Passes** (paid upfront with expiration countdowns). |
+| **109 Offline Brand Logos** | Instant bilingual search across 109 bundled logos with automatic domain favicon fallback and custom emoji badges. |
+| **10 Languages (Full RTL/LTR)** | English, العربية, Español, Français, Deutsch, Türkçe, हिन्दी, Bahasa Indonesia, 中文, and 日本語 — with Western tabular numerals (`0–9`) throughout. |
+| **Custom Offline Sound Identity** | 10 untouched bundled `.ogg` tones assignable per internal action and per Android notification channel (`General`, `Upcoming`, `Due`) without stealing media audio focus. |
+| **Backup & Seamless Updates** | Native JSON backup/restore via Android Share Sheet plus built-in GitHub Releases update checking. Signed updates install directly over previous versions with **zero data loss**. |
 
 ---
 
-## Built With
+## Privacy & Offline-First Guarantee
 
-- **UI & State:** React 19, TypeScript, Tailwind CSS, Lucide Icons
-- **Mobile Runtime:** Capacitor 6 (Android, Kotlin native widgets & audio bridge)
-- **Native Plugins:** App, Filesystem, Haptics, Local Notifications, Share, Splash Screen, Status Bar
-- **Reports:** jsPDF & html2canvas
-- **Build Tooling:** Vite 8, Gradle (Android SDK 35)
+Rebill is built around local-first ownership:
+- **No accounts or sign-in** required.
+- **No bank linking** or third-party financial aggregators.
+- **No analytics SDKs, telemetry, or ads.**
+- All subscriptions, payment methods, categories, and settings remain strictly in local storage on your device (with optional one-tap online exchange-rate refresh and manual GitHub Release checks only when you choose).
+
+---
+
+## Install or Upgrade on Android
+
+1. Open the [Latest Release](https://github.com/HappyMan909/Rebill-app/releases/latest) and download **`Rebill-v1.1.0.apk`**.
+2. Tap the APK on your Android device (enable *Install unknown apps* if prompted).
+3. Tap **Install** (or **Update** if upgrading from `v1.0.x` — all existing subscriptions, categories, and paid history are preserved automatically).
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Tailwind CSS 3, Lucide Icons, Vite 8
+- **Mobile & Native Android:** Capacitor 6, Kotlin (5 Bento `AppWidgetProvider` widgets, `AudioBridgePlugin`, `BiometricBridgePlugin`), Android SDK 35
+- **Native Capabilities:** `@capacitor/app`, `filesystem`, `haptics`, `local-notifications`, `share`, `splash-screen`, `status-bar`, `androidx.biometric`
+- **Reports:** jsPDF + html2canvas
 
 ---
 
@@ -92,13 +117,13 @@ npm run build
 npx cap sync android
 ```
 
-To build a signed release APK on Windows (requires `android/release.keystore` and `android/keystore.properties`, which are strictly gitignored):
+Build a signed release APK on Windows (requires gitignored `android/release.keystore` and `android/keystore.properties`):
 
 ```bash
 npm run release:apk
 ```
 
-See [`AGENTS.md`](AGENTS.md) for mandatory release, signing, localization, and migration rules, and [`RELEASE_GUIDE.md`](RELEASE_GUIDE.md) for publishing instructions.
+See [`AGENTS.md`](AGENTS.md) for release, signing, localization, and additive migration rules, and [`RELEASE_GUIDE.md`](RELEASE_GUIDE.md) for publishing instructions.
 
 ---
 
@@ -107,5 +132,5 @@ See [`AGENTS.md`](AGENTS.md) for mandatory release, signing, localization, and m
 Released under the [MIT License](LICENSE).
 
 <div align="center">
-  <sub>Made for calm, private subscription tracking.</sub>
+  <sub>Calm, private, offline-first subscription tracking for Android.</sub>
 </div>

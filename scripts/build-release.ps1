@@ -40,7 +40,7 @@ Write-Host "Version verified: v$GradleVersion (versionCode $VersionCode)" -Foreg
 
 # 3. Ensure JAVA_HOME points to JDK 17 if not already configured
 if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"))) {
-  $CandidateJdk = "C:\Users\SBawa\.jdks\jdk-17"
+  $CandidateJdk = Join-Path $env:USERPROFILE ".jdks\jdk-17"
   if (Test-Path (Join-Path $CandidateJdk "bin\java.exe")) {
     $env:JAVA_HOME = $CandidateJdk
     $env:PATH = "$CandidateJdk\bin;$env:PATH"

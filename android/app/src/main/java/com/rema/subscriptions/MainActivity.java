@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.rema.subscriptions.widgets.WidgetUpdater;
 
 public class MainActivity extends BridgeActivity {
     private boolean currentIsDark = false;
@@ -20,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AudioBridgePlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
+        registerPlugin(BiometricBridgePlugin.class);
         super.onCreate(savedInstanceState);
 
         int nightMask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -51,6 +53,15 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         applySystemBarAppearance(currentIsDark, String.format("#%06X", (0xFFFFFF & currentBarColor)));
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        try {
+            WidgetUpdater.INSTANCE.updateAllWidgets(getApplicationContext());
+        } catch (Exception ignored) {
+        }
     }
 
     @SuppressWarnings("deprecation")

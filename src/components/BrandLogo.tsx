@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { resolveBrand } from '../data/brands';
+import { resolveBadgeTokenFromHex } from '../data/palette';
 import type { CustomBadge, LogoMode } from '../types';
 
 interface BrandLogoProps {
@@ -57,9 +58,20 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const baseClass = `inline-flex items-center justify-center shrink-0 overflow-hidden select-none ${SIZE_CLASSES[size]} ${shapeClass} ${className}`;
 
   if (logoMode === 'custom' && customBadge) {
+    const token = resolveBadgeTokenFromHex(customBadge.bgColor);
+    if (token) {
+      return (
+        <span
+          className={`${baseClass} ${token.badgeBg} ${token.badgeText} border ${token.badgeBorder}`}
+          aria-hidden="true"
+        >
+          <span className="leading-none text-[1.15em]">{customBadge.emoji}</span>
+        </span>
+      );
+    }
     return (
       <span
-        className={`${baseClass} shadow-sm`}
+        className={`${baseClass} border border-black/5 dark:border-dark-border`}
         style={{
           backgroundColor: customBadge.bgColor,
           color: customBadge.textColor,
@@ -78,7 +90,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (imgSrc && !imgFailed) {
     return (
       <span
-        className={`${baseClass} bg-light-surface-container-lowest dark:bg-[#262623] border border-light-outline-variant/80 dark:border-dark-border shadow-sm p-1`}
+        className={`${baseClass} bg-light-surface-container-lowest dark:bg-dark-card-low border border-light-outline-variant dark:border-dark-border shadow-sm dark:shadow-none p-1`}
         aria-hidden="true"
       >
         <img
@@ -93,9 +105,21 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     );
   }
 
+  const fallbackToken = resolveBadgeTokenFromHex(bg);
+  if (fallbackToken) {
+    return (
+      <span
+        className={`${baseClass} font-headline font-bold ${fallbackToken.badgeBg} ${fallbackToken.badgeText} border ${fallbackToken.badgeBorder}`}
+        aria-hidden="true"
+      >
+        {short}
+      </span>
+    );
+  }
+
   return (
     <span
-      className={`${baseClass} font-headline font-bold shadow-sm`}
+      className={`${baseClass} font-headline font-bold shadow-sm dark:shadow-none border border-black/5 dark:border-dark-border`}
       style={{ backgroundColor: bg, color: fg }}
       aria-hidden="true"
     >
